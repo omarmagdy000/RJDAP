@@ -2,8 +2,7 @@ RJDAP - Reliable Job Dispatch & Aggregation Protocol
 CSE361 Computer Networks, Fall 2026 - Project 2 (RJDAP) - Phase 1 (Prototype)
 =============================================================================
 
-DEMO VIDEO (Phase 1, 5 min, "anyone with the link can view"):
-    >>> PASTE_VIDEO_LINK_HERE <<<
+
 
 TEAM
     R1 Protocol Architect & RFC Lead ... Omar Magdy   (omarmagdy000)
