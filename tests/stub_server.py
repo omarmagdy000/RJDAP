@@ -1,5 +1,6 @@
 import argparse
 import os
+import random
 import socket
 import sys
 import time
@@ -20,6 +21,8 @@ def main():
     p.add_argument("--port", type=int, default=9000)
     p.add_argument("--tasks", type=int, default=20)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--fragment-bytes", type=int, default=0,
+                   help="extra task data; above 512 B it is sent as shuffled fragments")
     p.add_argument("--idle-exit", type=float, default=30.0,
                    help="quit if nothing arrives for this many seconds")
     args = p.parse_args()
@@ -30,6 +33,7 @@ def main():
 
     task_list = tasks.make_tasks(args.tasks, args.seed)
     by_id = {t.task_id: t for t in task_list}
+    rng = random.Random(args.seed)
     pending = deque(t.task_id for t in task_list)
     done = {}
     in_flight = {}
@@ -47,9 +51,20 @@ def main():
             return
         task_id = pending.popleft()
         t = by_id[task_id]
+        data = bytes((task_id + i) % 256 for i in range(args.fragment_bytes))
         payload = P.encode_dispatch(t.job_key, t.start_nonce, t.count,
-                                    t.difficulty_bits)
-        send(P.TASK_DISPATCH, addr, worker_id, task_id, 1, payload)
+                                    t.difficulty_bits, data)
+        if len(payload) <= P.MAX_PAYLOAD:
+            send(P.TASK_DISPATCH, addr, worker_id, task_id, 1, payload)
+        else:
+            chunks = [payload[i:i + P.MAX_PAYLOAD]
+                      for i in range(0, len(payload), P.MAX_PAYLOAD)]
+            order = list(range(len(chunks)))
+            rng.shuffle(order)
+            for idx in order:
+                flags = P.FLAG_FRAG | (P.FLAG_LAST if idx == len(chunks) - 1 else 0)
+                sock.sendto(P.pack(P.TASK_DISPATCH, worker_id, task_id, 1,
+                                   chunks[idx], flags, idx, len(chunks)), addr)
         in_flight[worker_id] = task_id
 
     print(f"stub server on {args.host}:{args.port}, {args.tasks} tasks")
