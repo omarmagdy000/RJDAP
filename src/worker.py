@@ -1,5 +1,6 @@
 import argparse
 import os
+import signal
 import socket
 import sys
 import time
@@ -280,6 +281,10 @@ class Worker:
         self.sock.close()
 
 
+def handle_stop(signum, frame):
+    raise SystemExit(0)
+
+
 def self_check():
     print(f"protocol.py: {P.PROTOCOL_NAME} v{P.VERSION}, "
           f"header {P.HEADER_SIZE} bytes, max payload {P.MAX_PAYLOAD}")
@@ -336,6 +341,7 @@ def main():
         args.log = os.path.join("results", f"phase1_worker{args.id}.csv")
 
     worker = Worker(args)
+    signal.signal(signal.SIGTERM, handle_stop)
     print(f"[worker{args.id}] talking to {worker.server}, log: {args.log}")
     try:
         if not worker.join(args.join_tries):

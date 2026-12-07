@@ -222,6 +222,11 @@ class WorkerTests(unittest.TestCase):
         self.w.apply_join_ack(P.encode_join_ack(1000, 200))
         self.assertEqual(self.w.rto, learned)
 
+    def test_stop_signal_exits_cleanly(self):
+        with self.assertRaises(SystemExit) as stop:
+            W.handle_stop(15, None)
+        self.assertEqual(stop.exception.code, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
