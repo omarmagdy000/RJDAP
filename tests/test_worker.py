@@ -196,6 +196,32 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(P.decode_heartbeat(self.sent[0][3]).state,
                          P.STATE_BUSY)
 
+    def joins(self):
+        return [s for s in self.sent if s[0] == P.WORKER_JOIN]
+
+    def test_rejoins_when_quiet_and_nothing_to_resend(self):
+        self.w.rejoin_tick(10.0, last_activity=10.0 - W.REJOIN_AFTER)
+        self.w.rejoin_tick(10.5, last_activity=10.0 - W.REJOIN_AFTER)
+        self.w.rejoin_tick(11.0, last_activity=10.0 - W.REJOIN_AFTER)
+        self.assertEqual(len(self.joins()), 2)
+        self.assertEqual(self.w.rejoins, 2)
+
+    def test_no_rejoin_while_recently_active(self):
+        self.w.rejoin_tick(10.0, last_activity=9.9)
+        self.assertEqual(self.joins(), [])
+
+    def test_no_rejoin_while_a_result_is_unacked(self):
+        header, body = dispatch(5)
+        self.w.handle_dispatch(header, body, 0.0)
+        self.w.rejoin_tick(100.0, last_activity=0.0)
+        self.assertEqual(self.joins(), [])
+
+    def test_join_ack_after_rejoin_keeps_learned_rto(self):
+        self.w.update_rto(0.4)
+        learned = self.w.rto
+        self.w.apply_join_ack(P.encode_join_ack(1000, 200))
+        self.assertEqual(self.w.rto, learned)
+
 
 if __name__ == "__main__":
     unittest.main()

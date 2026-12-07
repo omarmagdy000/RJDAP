@@ -12,6 +12,7 @@ from logger import Logger
 
 SOCKET_TIMEOUT = 0.05
 JOIN_INTERVAL = 0.5
+REJOIN_AFTER = 1.0
 RTO_MAX = 2.0
 FRAGMENT_TIMEOUT = 2.0
 
@@ -92,6 +93,8 @@ class Worker:
         self.gave_up = 0
         self.cache_hits = 0
         self.heartbeats = 0
+        self.rejoins = 0
+        self.last_rejoin = 0.0
 
     def send(self, msg_type, task_id=0, attempt=0, payload=b"", flags=0):
         data = P.pack(msg_type, self.id, task_id, attempt, payload, flags)
@@ -125,21 +128,33 @@ class Worker:
                     continue
                 header, payload = got
                 if header.msg_type == P.JOIN_ACK:
-                    try:
-                        info = P.decode_join_ack(payload)
-                        if info.heartbeat_ms > 0:
-                            self.heartbeat_s = info.heartbeat_ms / 1000
-                        if info.base_rto_ms > 0:
-                            self.base_rto = info.base_rto_ms / 1000
-                            self.rto = self.base_rto
-                    except P.ProtocolError:
-                        pass
+                    self.apply_join_ack(payload)
                     return True
                 if header.msg_type == P.TASK_DISPATCH:
                     self.backlog.append(got)
                     return True
             print(f"[worker{self.id}] no answer yet (JOIN try {n}/{tries})")
         return False
+
+    def apply_join_ack(self, payload):
+        try:
+            info = P.decode_join_ack(payload)
+        except P.ProtocolError:
+            return
+        if info.heartbeat_ms > 0:
+            self.heartbeat_s = info.heartbeat_ms / 1000
+        if info.base_rto_ms > 0 and self.srtt is None:
+            self.base_rto = info.base_rto_ms / 1000
+            self.rto = self.base_rto
+
+    def rejoin_tick(self, now, last_activity):
+        if self.unacked or now - last_activity < REJOIN_AFTER:
+            return
+        if now - self.last_rejoin < REJOIN_AFTER:
+            return
+        self.send(P.WORKER_JOIN)
+        self.last_rejoin = now
+        self.rejoins += 1
 
     def heartbeat_tick(self, now):
         if now < self.next_heartbeat:
@@ -249,9 +264,12 @@ class Worker:
                     self.handle_dispatch(header, payload, now)
                 elif header.msg_type == P.ACK_RESULT:
                     self.handle_ack(header, payload, now)
+                elif header.msg_type == P.JOIN_ACK:
+                    self.apply_join_ack(payload)
             now = time.monotonic()
             self.reassembler.expire(now)
             self.retransmit_tick(now)
+            self.rejoin_tick(now, last_activity)
             if (got is None and not self.unacked
                     and now - last_activity > max_idle):
                 print(f"[worker{self.id}] idle for {max_idle}s, stopping")
@@ -334,7 +352,7 @@ def main():
               f"idle time: {worker.idle_s * 1000:.0f} ms")
         print(f"[worker{args.id}] retransmits: {worker.retransmits}, "
               f"gave up: {worker.gave_up}, cache hits: {worker.cache_hits}, "
-              f"heartbeats: {worker.heartbeats}")
+              f"heartbeats: {worker.heartbeats}, rejoins: {worker.rejoins}")
         worker.close()
 
 
