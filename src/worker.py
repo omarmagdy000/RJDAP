@@ -332,6 +332,7 @@ def main():
     p.add_argument("--check", action="store_true",
                    help="show protocol constants, run a self-test and exit")
     args = p.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
 
     if args.check:
         sys.exit(self_check())
