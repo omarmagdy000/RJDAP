@@ -9,10 +9,12 @@ from logger import Logger
 
 HEARTBEAT_MS = 1000
 BASE_RTO_MS = 200
+RTO_MIN = BASE_RTO_MS / 1000.0  # 0.2 s (RFC 5.1)
+RTO_MAX = 2.0                   # 2.0 s (RFC 5.1)
+DEFAULT_COMPUTE_S = 0.05        # initial compute-time estimate before first sample
 DEAD_AFTER_HEARTBEATS = 3
 DEAD_TIMEOUT = DEAD_AFTER_HEARTBEATS * HEARTBEAT_MS / 1000.0  # 3.0 s
 SOCKET_TIMEOUT = 0.05
-TASK_TIMEOUT = 2.0
 MAX_ATTEMPTS = 255
 
 
@@ -44,9 +46,14 @@ class Server:
                 "attempt": 0,
                 "worker_id": None,
                 "sent_at": None,
+                "attempt_sent_at": {},
+                "timeout": RTO_MIN,
                 "result": None,
                 "avoid": None,
             }
+
+        self.expected_compute = DEFAULT_COMPUTE_S
+        self.compute_samples = 0
 
         self.done = set()
         self.started_at = None
@@ -121,6 +128,9 @@ class Server:
                 "idle_since": time.monotonic(),
                 "idle_total": 0.0,
                 "alive": True,
+                "srtt": None,
+                "rttvar": None,
+                "rto": RTO_MIN,
             }
             self.worker_idle_time[worker_id] = 0.0
             print(f"[server] Worker {worker_id} joined from {addr}")
@@ -212,6 +222,47 @@ class Server:
             self.dispatch_tasks()
 
     # ---------------------------------------------------------
+    # Adaptive RTO (Original Mechanism M1)
+    # ---------------------------------------------------------
+
+    def update_rto(self, worker_id, task_id, attempt, compute_us, recv_time):
+        """Update per-worker SRTT/RTTVAR/RTO using compute-compensated,
+        attempt-matched RTT samples (RFC 2.7, 5.1)."""
+        task = self.tasks[task_id]
+        dispatch_info = task["attempt_sent_at"].pop(attempt, None)
+        if dispatch_info is None:
+            return
+
+        compute_s = compute_us / 1_000_000.0
+        if self.compute_samples == 0:
+            self.expected_compute = compute_s
+        else:
+            self.expected_compute = 0.875 * self.expected_compute + 0.125 * compute_s
+        self.compute_samples += 1
+
+        sent_worker, sent_at = dispatch_info
+        worker = self.workers.get(worker_id)
+        if worker is None or sent_worker != worker_id:
+            return
+
+        sample = max(0.0, (recv_time - sent_at) - compute_s)
+        if worker["srtt"] is None:
+            worker["srtt"] = sample
+            worker["rttvar"] = sample / 2.0
+        else:
+            worker["rttvar"] = 0.75 * worker["rttvar"] + 0.25 * abs(worker["srtt"] - sample)
+            worker["srtt"] = 0.875 * worker["srtt"] + 0.125 * sample
+
+        worker["rto"] = max(RTO_MIN, min(RTO_MAX, worker["srtt"] + 4.0 * worker["rttvar"]))
+
+    def task_timeout_for(self, worker_id):
+        """Return the task deadline duration for a dispatch to worker_id."""
+        if self.args.task_timeout is not None:
+            return self.args.task_timeout
+        worker = self.workers[worker_id]
+        return min(RTO_MAX, worker["rto"] + 1.5 * self.expected_compute)
+
+    # ---------------------------------------------------------
     # Task dispatch
     # ---------------------------------------------------------
 
@@ -258,9 +309,12 @@ class Server:
             flags=P.FLAG_RETX if attempt > 1 else 0,
         )
 
+        now = time.monotonic()
         task["state"] = "DISPATCHED"
         task["worker_id"] = worker_id
-        task["sent_at"] = time.monotonic()
+        task["sent_at"] = now
+        task["attempt_sent_at"][attempt] = (worker_id, now)
+        task["timeout"] = self.task_timeout_for(worker_id)
 
         worker["busy_task"] = task_id
 
@@ -288,6 +342,7 @@ class Server:
     # ---------------------------------------------------------
 
     def handle_result(self, header, payload, addr):
+        now = time.monotonic()
         task_id = header.task_id
         worker_id = header.worker_id
 
@@ -300,6 +355,8 @@ class Server:
         except P.ProtocolError:
             print(f"[server] Invalid result for task {task_id}")
             return
+
+        self.update_rto(worker_id, task_id, header.attempt, result.compute_us, now)
 
         # A result is accepted only once.
         if task_id in self.done:
@@ -354,7 +411,7 @@ class Server:
             if task["state"] != "DISPATCHED":
                 continue
 
-            if now - task["sent_at"] < self.args.task_timeout:
+            if now - task["sent_at"] < task["timeout"]:
                 continue
 
             worker_id = task["worker_id"]
@@ -490,7 +547,8 @@ def main():
     parser.add_argument(
         "--task-timeout",
         type=float,
-        default=TASK_TIMEOUT,
+        default=None,
+        help="Fixed task timeout in seconds (default: adaptive M1 RTO)",
     )
     parser.add_argument(
         "--max-runtime",
@@ -503,7 +561,7 @@ def main():
     if args.tasks < 1:
         parser.error("--tasks must be at least 1")
 
-    if args.task_timeout <= 0:
+    if args.task_timeout is not None and args.task_timeout <= 0:
         parser.error("--task-timeout must be positive")
 
     server = Server(args)
