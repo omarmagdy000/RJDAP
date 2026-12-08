@@ -9,6 +9,8 @@ from logger import Logger
 
 HEARTBEAT_MS = 1000
 BASE_RTO_MS = 200
+DEAD_AFTER_HEARTBEATS = 3
+DEAD_TIMEOUT = DEAD_AFTER_HEARTBEATS * HEARTBEAT_MS / 1000.0  # 3.0 s
 SOCKET_TIMEOUT = 0.05
 TASK_TIMEOUT = 2.0
 MAX_ATTEMPTS = 255
@@ -118,12 +120,21 @@ class Server:
                 "last_seen": time.monotonic(),
                 "idle_since": time.monotonic(),
                 "idle_total": 0.0,
+                "alive": True,
             }
             self.worker_idle_time[worker_id] = 0.0
             print(f"[server] Worker {worker_id} joined from {addr}")
         else:
-            self.workers[worker_id]["addr"] = addr
-            self.workers[worker_id]["last_seen"] = time.monotonic()
+            worker = self.workers[worker_id]
+            worker["addr"] = addr
+            worker["last_seen"] = time.monotonic()
+
+            # DEAD -> ALIVE: a dead worker came back.
+            if not worker["alive"]:
+                worker["alive"] = True
+                worker["busy_task"] = None
+                worker["idle_since"] = time.monotonic()
+                print(f"[server] Worker {worker_id} rejoined from {addr}")
 
         worker = self.workers[worker_id]
 
@@ -140,11 +151,75 @@ class Server:
             self.dispatch_tasks()
 
     # ---------------------------------------------------------
+    # Heartbeats and worker liveness
+    # ---------------------------------------------------------
+
+    def handle_heartbeat(self, header, payload, addr):
+        worker = self.workers.get(header.worker_id)
+
+        if worker is None:
+            return
+
+        try:
+            P.decode_heartbeat(payload)
+        except P.ProtocolError:
+            self.log.event("drop", header.msg_type, 0, header.worker_id, 0, len(payload))
+            return
+
+        if not worker["alive"]:
+            # Only WORKER_JOIN transitions DEAD -> ALIVE (RFC 2.5).
+            return
+
+        worker["addr"] = addr
+        worker["last_seen"] = time.monotonic()
+
+    def alive_workers(self):
+        return [wid for wid, w in self.workers.items() if w["alive"]]
+
+    def check_dead_workers(self):
+        now = time.monotonic()
+        requeued = False
+
+        for worker_id, worker in self.workers.items():
+            if not worker["alive"]:
+                continue
+
+            if now - worker["last_seen"] <= DEAD_TIMEOUT:
+                continue
+
+            # ALIVE -> DEAD
+            worker["alive"] = False
+            if worker["idle_since"] is not None:
+                worker["idle_total"] += now - worker["idle_since"]
+                self.worker_idle_time[worker_id] = worker["idle_total"]
+                worker["idle_since"] = None
+
+            print(f"[server] Worker {worker_id} marked DEAD")
+            self.log.event("timeout", P.HEARTBEAT, 0, worker_id, 0, 0)
+
+            task_id = worker["busy_task"]
+            worker["busy_task"] = None
+
+            if task_id is None:
+                continue
+
+            task = self.tasks[task_id]
+            if task["state"] == "DISPATCHED" and task["worker_id"] == worker_id:
+                self.requeue_task(task_id, worker_id)
+                requeued = True
+
+        if requeued:
+            self.dispatch_tasks()
+
+    # ---------------------------------------------------------
     # Task dispatch
     # ---------------------------------------------------------
 
     def dispatch_to_worker(self, worker_id):
         worker = self.workers[worker_id]
+
+        if not worker["alive"]:
+            return False
 
         if worker["busy_task"] is not None or not self.pending:
             return False
@@ -153,7 +228,7 @@ class Server:
         task = self.tasks[task_id]
 
         # Don't hand a timed-out task straight back to the worker that failed it.
-        if task["avoid"] == worker_id and len(self.workers) > 1:
+        if task["avoid"] == worker_id and len(self.alive_workers()) > 1:
             return False
         self.pending.popleft()
 
@@ -188,7 +263,6 @@ class Server:
         task["sent_at"] = time.monotonic()
 
         worker["busy_task"] = task_id
-        worker["last_seen"] = time.monotonic()
 
         if worker["idle_since"] is not None:
             idle = time.monotonic() - worker["idle_since"]
@@ -290,22 +364,30 @@ class Server:
                 f"[server] Timeout: task {task_id} "
                 f"from worker {worker_id}"
             )
-            self.log.event("reassign", P.TASK_DISPATCH, task_id, worker_id, task["attempt"], 0)
 
             # Release the old worker's assignment if it still matches.
             if worker is not None and worker["busy_task"] == task_id:
                 worker["busy_task"] = None
-                worker["idle_since"] = now
+                if worker["alive"]:
+                    worker["idle_since"] = now
 
-            task["avoid"] = worker_id
-            task["state"] = "PENDING"
-            task["worker_id"] = None
-            task["sent_at"] = None
-
-            # Put the task back at the front so it can be reassigned.
-            self.pending.appendleft(task_id)
+            self.requeue_task(task_id, worker_id)
 
         self.dispatch_tasks()
+
+    def requeue_task(self, task_id, worker_id):
+        """Move a DISPATCHED task back to PENDING at the front of the queue."""
+        task = self.tasks[task_id]
+
+        self.log.event("reassign", P.TASK_DISPATCH, task_id, worker_id, task["attempt"], 0)
+
+        task["avoid"] = worker_id
+        task["state"] = "PENDING"
+        task["worker_id"] = None
+        task["sent_at"] = None
+
+        # Put the task back at the front so it can be reassigned.
+        self.pending.appendleft(task_id)
 
     # ---------------------------------------------------------
     # Main server loop
@@ -340,9 +422,13 @@ class Server:
                             self.started_at = time.monotonic()
                         self.register_worker(header, addr)
 
+                    elif header.msg_type == P.HEARTBEAT:
+                        self.handle_heartbeat(header, payload, addr)
+
                     elif header.msg_type == P.TASK_RESULT:
                         self.handle_result(header, payload, addr)
 
+                self.check_dead_workers()
                 self.check_timeouts()
 
         except KeyboardInterrupt:
