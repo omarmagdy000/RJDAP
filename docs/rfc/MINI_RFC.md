@@ -1,8 +1,8 @@
 # RJDAP: Reliable Job Dispatch & Aggregation Protocol, Version 1
 
 ```
-CSE361 Computer Networks, Fall 2026                     Team: ________
-Mini-RFC (Phase 1 draft: sections 1-3)                  Editor: R1 (Protocol Architect)
+CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
+Mini-RFC (Phase 2 draft: sections 1-7)                  Editor: R1 (Omar Magdy)
 Status: DRAFT                                           Wire version: 1  (tag protocol-v1)
 ```
 
@@ -243,7 +243,7 @@ Despite its name (kept from the brief), the checksum also covers the header. A c
 
 A receiver MUST drop a datagram whose payload size does not match its MsgType (exact size, or at least 29 bytes for `TASK_DISPATCH`).
 
-**The compute task.** The worker searches nonces `n` in `[start_nonce, start_nonce + count)` for the first one where `SHA-256(job_key || n as 8-byte big-endian)` starts with `difficulty_bits` zero bits. Tasks are stateless, so any worker can run any attempt.
+**The compute task.** The worker searches nonces `n` in `[start_nonce, start_nonce + count)` for the first one where `SHA-256(job_key || str(n).encode("ascii"))` starts with `difficulty_bits` zero bits (`DEFAULT_JOB_KEY = b"rjdap-job-key-01"`, `TASK_SIZE_N = 20000`, `DIFFICULTY_BITS_D = 12`). Tasks are stateless, so any worker can run any attempt.
 
 ### 3.5 Sample packets
 
@@ -285,16 +285,171 @@ All samples below are produced by `src/protocol.py` (Worker 3, Task 42).
 ---
 
 ## 4. Protocol Procedures
-*Phase 2: join/heartbeat/dispatch/result/ACK procedures, timer values, reassignment, fragmentation and reassembly rules.*
+
+### 4.1 Worker Registration (`WORKER_JOIN` / `JOIN_ACK`)
+
+1. On startup, a worker sends `WORKER_JOIN` (`Task_ID = 0`, `Attempt_Num = 0`, empty payload) to the Command Hub every **500 ms** until it receives `JOIN_ACK` or a `TASK_DISPATCH`.
+2. On receipt of `WORKER_JOIN`, the Command Hub records or refreshes `(worker_id, addr, last_seen)` and replies with `JOIN_ACK` carrying `heartbeat_ms` (`1000 ms`) and `base_rto_ms` (`200 ms`).
+3. Repeated `WORKER_JOIN` datagrams from an already-registered worker MUST refresh `addr` and `last_seen` and re-send `JOIN_ACK`, without resetting or duplicating any in-flight task assignment.
+4. **Quiet-period rejoin (worker liveness recovery):** If a worker has no unacknowledged results and has received no packets from the Command Hub for `2 x heartbeat_ms` (`2.0 s`), it MAY re-send `WORKER_JOIN` (at most once per `2.0 s`) so a dropped `JOIN_ACK` or `TASK_DISPATCH` recovers without stalling.
+
+### 4.2 Heartbeats and Dead-Worker Detection
+
+| Parameter | Value (`src/config.py`) | Meaning |
+|---|---|---|
+| `HEARTBEAT_MS` | `1000 ms` | Interval between worker `HEARTBEAT` messages |
+| `DEAD_AFTER_HEARTBEATS` | `3` | Missing `3 x HEARTBEAT_MS` (`3.0 s`) marks worker `DEAD` |
+| `SOCKET_TIMEOUT` | `0.05 s` (server) | Timed `recvfrom` interval so timers are serviced promptly |
+
+- Workers send `HEARTBEAT` (`sent_ts_us`, `state = STATE_IDLE` or `STATE_BUSY` while waiting for an ACK) every `heartbeat_ms`.
+- Any valid packet (`HEARTBEAT`, `WORKER_JOIN`, `TASK_RESULT`) refreshes the worker's `last_seen` timestamp at the Command Hub.
+- When `now - last_seen > DEAD_AFTER_HEARTBEATS * heartbeat_ms`, the Command Hub marks the worker `DEAD` and moves any `DISPATCHED` task assigned to it back to `PENDING` (`reassigned_task_count += 1`).
+
+### 4.3 Task Dispatch and Reassignment
+
+1. **Initial dispatch:** While `pending` is non-empty and an `ALIVE` worker has `busy_task is None`, the Command Hub pops the next `Task_ID`, increments `attempt` (`1` on first send), encodes `TASK_DISPATCH`, and starts the per-task deadline timer.
+2. **Timeout & reassignment:** If a `DISPATCHED` task's deadline expires (`TASK_TIMEOUT`, default `2.0 s` or adaptive `RTO + 1.5 * expected_compute`), the Command Hub:
+   - logs a `reassign` event,
+   - clears the worker's `busy_task` if it still matches `Task_ID`,
+   - records `avoid = old_worker_id` so the task is not immediately handed back to the worker that timed out (when $> 1$ worker is registered), and
+   - pushes `Task_ID` back to the front of `pending` (`PENDING`).
+   - When re-dispatched (`attempt > 1`), `FLAG_RETX` (`0x02`) is set and `reassigned_task_count` increments by 1. `Attempt_Num` MUST NOT exceed `255`.
+
+### 4.4 Result Caching, Retransmission, and Duplicate Suppression
+
+**Worker side (`src/worker.py`):**
+1. Before computing a `TASK_DISPATCH`, the worker checks its local `cache` keyed by `Task_ID`.
+   - **Cache hit:** The worker MUST NOT recompute the SHA-256 search. If the cached result is still unacknowledged, it resends immediately; if already acknowledged (late duplicate dispatch), it ignores it.
+   - **Cache miss:** The worker runs `run_task()`, measures `compute_us`, caches `(found, nonce, compute_us)`, sends `TASK_RESULT`, and starts a retransmission timer initialized to `self.rto` (`base_rto = 0.2 s`).
+2. **Bounded exponential backoff:** If `ACK_RESULT` has not arrived before `deadline`, the worker increments `retries`, sets `FLAG_RETX`, doubles `rto = min(RTO_MAX, rto * 2)` (`RTO_MAX = 2.0 s`), and resends the cached `TASK_RESULT`. After `MAX_RESULT_RETRIES` (`5`) retries, the worker stops retransmitting (preventing infinite retransmission storms) while keeping the result in `cache`.
+
+**Command Hub side (`src/server.py`):**
+1. **First valid result:** If `Task_ID` is not in `done` (whether `DISPATCHED` or `PENDING` due to a race with timeout reassignment), the first valid result wins: `Task_ID` is added to `done`, state becomes `DONE`, and `ACK_RESULT` (carrying the 32-bit bitmap) is sent.
+2. **Duplicate result:** If `Task_ID` is already in `done`, the Command Hub increments `duplicate_results_dropped`, logs a `dup` event, **does NOT count the result again**, and **MUST still re-send `ACK_RESULT`** so the worker's retransmit timer stops.
+
+### 4.5 Fragmentation and Reassembly
+
+Payloads exceeding `MAX_PAYLOAD` (`512` bytes) are split into at most `MAX_FRAGMENTS` (`15`) datagrams (maximum `15 x 512 = 7,680` bytes):
+
+- **Sender:** Sets `FLAG_FRAG` (`0x01`) on every fragment, `FLAG_LAST` (`0x04`) on `frag_idx == frag_count - 1`, and encodes `(frag_idx << 4) | frag_count` in header byte 9.
+- **Receiver (`Reassembler`):**
+  - If `frag_count == 1`, the payload is delivered immediately.
+  - If `frag_count > 1`, fragments are buffered by `(worker_id, task_id, attempt)` regardless of arrival order. Duplicate fragments are idempotent (`setdefault`).
+  - If a newer `Attempt_Num` arrives for the same `Task_ID`, stale partial fragments from older attempts are discarded.
+  - Once `len(parts) == frag_count`, parts `0 .. frag_count - 1` are concatenated in index order and passed to task execution.
+  - **Reassembly timeout (`FRAGMENT_TIMEOUT = 2.0 s`):** Incomplete fragment buffers older than `2.0 s` are expired and discarded; sender timers recover via full re-dispatch.
+
+---
 
 ## 5. Reliability and Performance
-*Phase 2: timeout formulas (M1), retry cap and backoff, duplicate-suppression state machine, ACK bitmap processing (M2), loss/reorder/duplication analysis.*
+
+### 5.1 Original Mechanism M1: Compute-Compensated, Attempt-Matched Adaptive RTO
+
+Standard TCP RTO estimators (RFC 6298) discard RTT samples from retransmitted packets (Karn's algorithm) and have no visibility into application processing time. In RJDAP:
+
+1. **Worker-side RTT estimation (from `TASK_RESULT` to `ACK_RESULT`):**
+   - Only **un-retransmitted** (`retries == 0`) results that are directly acknowledged (`reply.task_id == entry.task_id`) update the worker's estimator:
+     ```
+     sample = t_recv(ACK_RESULT) - t_send(TASK_RESULT)
+     ```
+   - Initial sample: `SRTT = sample`, `RTTVAR = sample / 2`.
+   - Subsequent samples (Jacobson / Karels):
+     ```
+     RTTVAR = 0.75 * RTTVAR + 0.25 * |SRTT - sample|
+     SRTT   = 0.875 * SRTT  + 0.125 * sample
+     RTO    = clamp(SRTT + 4 * RTTVAR, base_rto, RTO_MAX)   # [0.2 s, 2.0 s]
+     ```
+2. **Server-side compute compensation:**
+   - Because `TASK_RESULT` echoes `Attempt_Num` and reports `compute_us`, the Command Hub can isolate pure network RTT even across retransmissions:
+     ```
+     network_rtt = max(0, (t_recv(result, attempt a) - t_send(dispatch, attempt a)) - compute_us)
+     ```
+   - This prevents long CPU tasks from inflating network RTO and prevents fast tasks from triggering premature timeouts under `150 ms` delayed ACKs.
+
+### 5.2 Original Mechanism M2: Cumulative 32-Bit ACK Bitmap
+
+Every `ACK_RESULT` confirms `header.task_id` and carries a 4-byte unsigned integer (`!I`) bitmap covering the previous 32 task IDs:
+
+```
+Encoder (Command Hub):
+  for i in range(min(32, task_id)):
+      if (task_id - 1 - i) in done:
+          bitmap |= (1 << i)
+
+Decoder (Worker):
+  confirmed = [task_id] + [task_id - 1 - i for i in range(min(32, task_id)) if (bitmap >> i) & 1]
+```
+
+- When `ACK_RESULT` for `Task_ID = k` is lost under 10% packet loss, any later `ACK_RESULT` for `Task_ID in [k+1, k+32]` confirms `k` via bit `k_later - k - 1`, cancelling the worker's pending retransmission without an extra round-trip.
+
+### 5.3 Failure-Mode Matrix
+
+| Failure Condition | Detection Mechanism | Recovery Action | Exactly-Once Guarantee |
+|---|---|---|---|
+| `TASK_DISPATCH` dropped | Server `TASK_TIMEOUT` expires | Re-queue to `PENDING`, set `avoid`, re-dispatch (`attempt + 1`) | Task only counted on first valid `TASK_RESULT` |
+| `TASK_RESULT` dropped | Worker `RTO` timer expires | Resend cached `TASK_RESULT` with `FLAG_RETX`, double `RTO` (max 5 tries) | Worker never recomputes cached `Task_ID` |
+| `ACK_RESULT` dropped | Worker `RTO` expires OR later `ACK_RESULT` bitmap bit set | Worker resends `TASK_RESULT`; Hub sees `task_id in done`, logs `dup`, re-sends `ACK_RESULT` | `duplicate_results_dropped++`; total count unchanged |
+| Delayed ACKs (`150 ms`) | Adaptive `RTO >= 200 ms` + exponential backoff + 5-retry cap | Late `ACK_RESULT` accepted normally; no retransmit storm | Bounded retries prevent infinite loops |
+| Worker crash (`kill -9`) | Missed heartbeats (`3 s`) + task timeout (`2 s`) | Worker marked `DEAD`; tasks reassigned to live workers (`reassigned_task_count++`) | Late result from old worker (if any) wins only if first; else dropped |
+| Corrupted packet / bit flip | `CRC-16/CCITT-FALSE` mismatch in `unpack()` | `ProtocolError` raised; packet logged as `drop` and ignored | Timers recover cleanly |
+
+---
 
 ## 6. Experiment Plan
-*Phase 2: the 4 scenarios, netem commands, seeds, 5 runs per measurement, metrics.*
 
-## 7. Example Walkthrough
-*Phase 2: annotated pcap excerpt of a retransmission and recovery (from R4).*
+### 6.1 Test Environment & Reproducibility
+
+- **Testbed:** Linux loopback interface (`lo`), Command Hub bound to `127.0.0.1:9000`, `4` concurrent worker processes (`--id 1..4`).
+- **Determinism:** Task generation uses `random.Random(seed)` with fixed seeds **`[42, 43, 44, 45, 46]`** (`5` runs per scenario).
+- **Automated runner:** `scripts/run_experiments.sh` records environment versions (`uname -a`, `python3 --version`, `tc -V`) and invokes `scripts/run_experiment.sh <scenario> <seed> <run>`.
+- **Impairment cleanup:** `scripts/netem_apply.sh` and `scripts/netem_clear.sh` (`trap ... EXIT`) guarantee `sudo tc qdisc del dev lo root` runs after every experiment so no qdisc leaks between runs.
+- **Packet capture:** `tcpdump -i lo udp port 9000` saves `.pcap` files ($\ge 2$ per scenario) inside `results/<scenario>_<timestamp>_<seed>_run<N>/`.
+
+### 6.2 Scenarios & `tc netem` Commands
+
+| Scenario | `tc netem` / Fault Injection (`dev lo`) | Acceptance Criteria |
+|---|---|---|
+| `baseline` | None (clean loopback) | `1,000/1,000` tasks `DONE`, `0` duplicates, `0` reassignments |
+| `crash` | Hard-kill Worker 1 (`kill -9 $(pgrep -f "worker.py --id 1")`) mid-run | Timeout/dead worker detected; tasks reassigned to Workers 2–4; `100%` complete |
+| `loss10` | `sudo tc qdisc add dev lo root netem loss 10%` | Retransmissions & `duplicate_results_dropped > 0`; `1,000/1,000` `DONE`, no result counted twice |
+| `delayed_ack` | `prio` qdisc + `u32` filter matching `sport 9000`: `netem delay 150ms` on server outbound only | No crash, no infinite retransmission, `1,000/1,000` `DONE` |
+| `loss2`, `loss5`, `loss15` | `sudo tc qdisc add dev lo root netem loss {2,5,15}%` | Loss-sweep curve for R5 plots (loss rate vs reassignments & duplicates) |
+
+### 6.3 Logging Schema & Metrics
+
+Every node writes one CSV line per packet/timer event:
+```
+ts_us,node,role,event(send|recv|drop|timeout|reassign|dup),msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run
+```
+
+`analysis/aggregate.py` computes the 4 required metrics across all 5 runs (`min / median / max`) and `analysis/make_plots.py` regenerates all figures from CSVs:
+
+| Metric | Definition |
+|---|---|
+| `total_completion_time` | Elapsed server time from first dispatch to 1,000th task `DONE` |
+| `reassigned_task_count` | Number of `TASK_DISPATCH` transmissions with `Attempt_Num > 1` |
+| `duplicate_results_dropped` | Number of `TASK_RESULT` packets received for an already-`DONE` `Task_ID` |
+| `worker_idle_time_ms` | Cumulative time workers spend waiting between tasks vs computing |
+
+---
+
+## 7. Example Walkthrough (Loss & Recovery)
+
+The trace below illustrates how RJDAP recovers from a dropped `ACK_RESULT` and a dropped `TASK_RESULT` under `loss 10%` (corresponding to `docs/pcap_excerpts/` once captured by R4 on Linux):
+
+1. **Normal dispatch (`t = 0.0 ms`):**
+   - Server sends `TASK_DISPATCH` (`Worker_ID=2, Task_ID=41, Attempt=1, Flags=0x00, Len=29`).
+   - Worker 2 runs `run_task()` for `11.4 ms`, caches `(True, nonce, 11400)`, and sends `TASK_RESULT` (`Task_ID=41, Attempt=1, compute_us=11400`).
+2. **Dropped `ACK_RESULT` + Cumulative Bitmap Recovery (`t = 12.1 ms`):**
+   - Server marks Task `41` `DONE` and sends `ACK_RESULT` (`Task_ID=41`), which is **dropped by `netem loss 10%`**.
+   - At `t = 212.1 ms` (`base_rto = 200 ms`), Worker 2's timer expires: it resends cached `TASK_RESULT` (`Task_ID=41, Attempt=1, Flags=0x02 [RETX]`) **without recomputing**, and doubles its RTO to `400 ms`.
+   - Server receives the duplicate `TASK_RESULT`, sees `41 in self.done`, increments `duplicate_results_dropped`, logs `dup`, does **not** recount Task `41`, and re-sends `ACK_RESULT` (`Task_ID=41, bitmap=...`).
+   - *(Alternatively, if Worker 2 had already moved on and received `ACK_RESULT` for Task `42` with bit `0` set in `bitmap`, Worker 2's `decode_ack(42, payload)` returns `[42, 41, ...]` and clears Task `41` immediately.)*
+3. **Dropped `TASK_RESULT` + Server Timeout Reassignment (`loss10` / `crash`):**
+   - If `TASK_RESULT` is lost repeatedly past `TASK_TIMEOUT` (`2.0 s`), the server logs `reassign`, sets `avoid = 2`, and re-dispatches `Task_ID=41` with `Attempt_Num=2, Flags=0x02 [RETX]` to Worker 3.
+   - Whichever worker's valid `TASK_RESULT` arrives first transitions Task `41` to `DONE`; any later arrival is safely dropped as a duplicate and acknowledged.
+
+> *[R4 action for Phase 2 finalization: paste the exact Wireshark/tshark frame numbers and hex excerpt from `results/loss10_*_run1/capture.pcap` into `docs/pcap_excerpts/` and link them here.]*
 
 ## 8. Limitations and Differences from Known Protocols
 *Phase 3.*
