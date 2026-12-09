@@ -33,7 +33,7 @@ Each of the 1,000 tasks in the Command Hub transitions independently through thr
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING : tasks.make_tasks(1000, seed)
-    PENDING --> DISPATCHED : Idle ALIVE worker available<br/>send TASK_DISPATCH (attempt += 1)<br/>start task deadline (RTO + 1.5 * E[compute])
+    PENDING --> DISPATCHED : Idle ALIVE worker available<br/>send TASK_DISPATCH (attempt += 1)<br/>start task deadline min(RTO_MAX, RTO + 1.5 * E[compute])
     DISPATCHED --> DONE : First valid TASK_RESULT arrives<br/>record result, send ACK_RESULT (with bitmap)
     DISPATCHED --> PENDING : Task deadline expires OR assigned worker -> DEAD<br/>reassigned_task_count += 1
     PENDING --> DONE : Late valid TASK_RESULT from earlier attempt arrives<br/>record result, send ACK_RESULT (first result wins)
@@ -51,7 +51,7 @@ stateDiagram-v2
     ALIVE --> ALIVE : Receive HEARTBEAT or TASK_RESULT<br/>last_seen = now, update RTT if sample valid
     ALIVE --> ALIVE : Receive duplicate WORKER_JOIN<br/>last_seen = now, re-send JOIN_ACK
     ALIVE --> DEAD : now - last_seen > 3 * heartbeat_ms<br/>move worker's DISPATCHED tasks -> PENDING<br/>reassigned_task_count += k
-    DEAD --> ALIVE : Receive WORKER_JOIN or late packet<br/>last_seen = now, send JOIN_ACK
+    DEAD --> ALIVE : Receive WORKER_JOIN<br/>last_seen = now, send JOIN_ACK
 ```
 
 ---

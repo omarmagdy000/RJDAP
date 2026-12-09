@@ -2,8 +2,8 @@
 
 ```
 CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
-Mini-RFC (Phase 2 draft: sections 1-7)                  Editor: R1 (Omar Magdy)
-Status: DRAFT                                           Wire version: 1  (tag protocol-v1)
+Mini-RFC (Phase 3 candidate: sections 1-6, 8-9 ready)   Editor: R1 (Omar Magdy)
+Status: DRAFT (awaiting R4 pcap excerpt for Sec. 7)     Wire version: 1  (tag protocol-v1)
 ```
 
 > "RJDAP" is the working name. If the team picks a different unique name, change
@@ -364,6 +364,7 @@ Standard TCP RTO estimators (RFC 6298) discard RTT samples from retransmitted pa
      ```
      network_rtt = max(0, (t_recv(result, attempt a) - t_send(dispatch, attempt a)) - compute_us)
      ```
+   - The Command Hub's per-task deadline is then `min(RTO_MAX, RTO + 1.5 * expected_compute)`.
    - This prevents long CPU tasks from inflating network RTO and prevents fast tasks from triggering premature timeouts under `150 ms` delayed ACKs.
 
 ### 5.2 Original Mechanism M2: Cumulative 32-Bit ACK Bitmap
@@ -452,10 +453,42 @@ The trace below illustrates how RJDAP recovers from a dropped `ACK_RESULT` and a
 > *[R4 action for Phase 2 finalization: paste the exact Wireshark/tshark frame numbers and hex excerpt from `results/loss10_*_run1/capture.pcap` into `docs/pcap_excerpts/` and link them here.]*
 
 ## 8. Limitations and Differences from Known Protocols
-*Phase 3.*
+
+### 8.1 Known Limitations
+
+1. **Single-task-per-worker concurrency (stop-and-wait per worker):**
+   Each worker executes and awaits `ACK_RESULT` for one task at a time (`busy_task`). Under high propagation delay (e.g., `150 ms`), a worker sits idle during the round-trip after finishing computation. Pipelining $k$ tasks per worker would hide RTT at the cost of a larger in-flight window.
+2. **Unbounded `done` set in memory:**
+   The Command Hub stores every completed `Task_ID` in `self.done` for the duration of the job (`1,000` integers $\approx 36\text{ KB}$). For multi-million-task jobs, a sliding-window watermark or periodic checkpoint would be required.
+3. **32-bit ACK bitmap window:**
+   Mechanism M2 covers `[task_id - 32, task_id - 1]`. Because tasks complete out of order across 4 workers, a task whose `Task_ID` falls more than 32 behind the latest completed task must rely on its own `TASK_RESULT` retry or direct `ACK_RESULT`.
+4. **In-memory state & single Command Hub:**
+   If the Command Hub itself crashes, `self.tasks` and `self.done` are lost (no persistent write-ahead log).
+5. **No encryption or peer authentication:**
+   CRC-16 detects accidental bit flips, not malicious spoofing or tampering; deployment outside a trusted LAN/loopback requires DTLS or HMAC authentication.
+6. **Bounded retry exhaustion:**
+   A worker stops retransmitting `TASK_RESULT` after `MAX_RESULT_RETRIES = 5`. Under extreme sustained loss ($> 50\%$), the Command Hub recovers via `TASK_TIMEOUT` reassignment, which increases `reassigned_task_count` and tail latency.
+
+### 8.2 Differences from Known Protocols
+
+| Dimension | TCP (RFC 9293 / RFC 6298) | TFTP (RFC 1350) / Basic Stop-and-Wait | QUIC (RFC 9000) | **RJDAP v1** |
+|---|---|---|---|---|
+| **Transport & Framing** | Connection-oriented byte stream; kernel-managed | UDP block transfer; 512 B blocks, lockstep | UDP-based encrypted streams; complex connection state | Stateless UDP datagrams ($\le 526\text{ B}$); 14 B application header |
+| **Head-of-Line (HoL) Blocking** | Yes across all messages on a connection | Total (1 packet in flight) | Eliminated across streams, but ordered within each stream | **None** across tasks; any `Task_ID` completes & clears immediately |
+| **RTT & RTO Estimation** | Karn's algorithm **discards** retransmitted RTT samples; no visibility into app CPU time | Fixed timeout | Uses packet numbers per transmission, but does not subtract app compute time | **M1:** Echoed `Attempt_Num` avoids Karn's ambiguity + subtracts worker `compute_us` |
+| **Acknowledgement Model** | Cumulative byte ACK + optional SACK byte ranges | Single block ACK only | ACK frames with multiple ACK ranges | **M2:** `Task_ID` + 32-bit bitmap over unordered, independent tasks |
+| **Exactly-Once Semantics** | At-most-once delivery within connection lifetime; app must handle crashes/reconnects | Idempotent block overwrite | Stream offset deduplication per connection | Combined at-least-once retries + worker result cache + server `done` dedup + re-ACK |
+| **Fault / Node Failure** | Keepalive / RST after long timeouts | Timeout abort | Connection migration / idle timeout | `HEARTBEAT` (`1 s`, dead at `3 s`) + automatic task reassignment (`avoid` failed worker) |
+
+---
 
 ## 9. References
-*Phase 3.* RFC 2119 (requirement keywords); RFC 6298 (computing TCP's retransmission timer); RFC 2018 (TCP selective acknowledgment).
 
-> Confirm that headings 4-9 match the 9 headings required by the brief, and rename them if needed.
+1. Bradner, S., *"Key words for use in RFCs to Indicate Requirement Levels"*, BCP 14, RFC 2119, March 1997.
+2. Paxson, V., Allman, M., Chu, J., and M. Sargent, *"Computing TCP's Retransmission Timer"*, RFC 6298, June 2011.
+3. Mathis, M., Mahdavi, J., Floyd, S., and A. Romanow, *"TCP Selective Acknowledgment Options"*, RFC 2018, October 1996.
+4. Karn, P. and C. Partridge, *"Improving Round-Trip Time Estimates in Reliable Transport Protocols"*, ACM SIGCOMM, 1987.
+5. Eddy, W., *"Transmission Control Protocol (TCP)"*, STD 7, RFC 9293, August 2022.
+6. Iyengar, J. and M. Thomson, *"QUIC: A UDP-Based Multiplexed and Secure Transport"*, RFC 9000, May 2021.
+7. Python Software Foundation, *"Python 3 Standard Library: `socket`, `struct`, `binascii`, `hashlib`"* (v3.10+).
 
