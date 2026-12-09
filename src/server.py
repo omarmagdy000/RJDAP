@@ -308,18 +308,35 @@ class Server:
         if worker["busy_task"] is not None or not self.pending:
             return False
 
-        task_id = self.pending[0]
+        # Drop any tasks at the front that were already completed by a late result.
+        while self.pending and self.pending[0] in self.done:
+            self.pending.popleft()
+
+        if not self.pending:
+            return False
+
+        # Pick the first pending task that is not done and doesn't avoid this worker
+        # (if another alive worker is available).
+        allow_avoid = len(self.alive_workers()) <= 1
+        chosen = None
+        for idx, tid in enumerate(self.pending):
+            if tid in self.done:
+                continue
+            if allow_avoid or self.tasks[tid]["avoid"] != worker_id:
+                chosen = idx
+                break
+
+        if chosen is None:
+            return False
+
+        task_id = self.pending[chosen]
+        del self.pending[chosen]
         task = self.tasks[task_id]
 
-        # Don't hand a timed-out task straight back to the worker that failed it.
-        if task["avoid"] == worker_id and len(self.alive_workers()) > 1:
-            return False
-        self.pending.popleft()
-
         if task["attempt"] >= MAX_ATTEMPTS:
-            raise RuntimeError(
-                f"Task {task_id} reached the maximum attempt count"
-            )
+            print(f"[server] Task {task_id} reached max attempts ({MAX_ATTEMPTS}), skipping")
+            self.log.event("drop", P.TASK_DISPATCH, task_id, worker_id, task["attempt"], 0)
+            return False
 
         task["attempt"] += 1
         attempt = task["attempt"]
@@ -410,15 +427,15 @@ class Server:
                 f"by worker {worker_id}"
             )
 
-        # Release this worker only if it is still assigned this task.
+        # Release this worker only if it is alive and still assigned this task.
         worker = self.workers.get(worker_id)
 
-        if worker is not None:
-            worker["last_seen"] = time.monotonic()
+        if worker is not None and worker["alive"]:
+            worker["last_seen"] = now
 
             if worker["busy_task"] == task_id:
                 worker["busy_task"] = None
-                worker["idle_since"] = time.monotonic()
+                worker["idle_since"] = now
 
         # ACK even duplicates. This is important if the original ACK
         # was lost and the worker is still waiting for confirmation.
