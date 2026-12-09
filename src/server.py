@@ -71,21 +71,54 @@ class Server:
     def send(self, msg_type, worker_id, addr, task_id=0,
              attempt=0, payload=b"", flags=0):
 
-        packet = P.pack(
-            msg_type,
-            worker_id,
-            task_id,
-            attempt,
-            payload,
-            flags,
-        )
+        if len(payload) <= P.MAX_PAYLOAD:
+            packet = P.pack(
+                msg_type,
+                worker_id,
+                task_id,
+                attempt,
+                payload,
+                flags,
+            )
+            self.sock.sendto(packet, addr)
+            self.log.event(
+                "send", msg_type, task_id, worker_id,
+                attempt, len(packet)
+            )
+            return
 
-        self.sock.sendto(packet, addr)
+        # Payload exceeds MAX_PAYLOAD (512 B): split into fragments (RFC 4.5).
+        chunks = [
+            payload[i:i + P.MAX_PAYLOAD]
+            for i in range(0, len(payload), P.MAX_PAYLOAD)
+        ]
+        frag_count = len(chunks)
+        if frag_count > P.MAX_FRAGMENTS:
+            raise ValueError(
+                f"Payload too large to fragment: {len(payload)} bytes "
+                f"({frag_count} > {P.MAX_FRAGMENTS} fragments)"
+            )
 
-        self.log.event(
-            "send", msg_type, task_id, worker_id,
-            attempt, len(packet)
-        )
+        for frag_idx, chunk in enumerate(chunks):
+            frag_flags = flags | P.FLAG_FRAG
+            if frag_idx == frag_count - 1:
+                frag_flags |= P.FLAG_LAST
+
+            packet = P.pack(
+                msg_type,
+                worker_id,
+                task_id,
+                attempt,
+                chunk,
+                frag_flags,
+                frag_idx=frag_idx,
+                frag_count=frag_count,
+            )
+            self.sock.sendto(packet, addr)
+            self.log.event(
+                "send", msg_type, task_id, worker_id,
+                attempt, len(packet)
+            )
 
     def receive(self):
         try:
@@ -297,7 +330,10 @@ class Server:
             self.reassigned_task_count += 1
 
         t = self.task_list[task_id]
-        payload = P.encode_dispatch(t.job_key, t.start_nonce, t.count, t.difficulty_bits)
+        extra = bytes(getattr(self.args, "extra_bytes", 0))
+        payload = P.encode_dispatch(
+            t.job_key, t.start_nonce, t.count, t.difficulty_bits, data=extra
+        )
 
         self.send(
             P.TASK_DISPATCH,
@@ -551,6 +587,12 @@ def main():
         help="Fixed task timeout in seconds (default: adaptive M1 RTO)",
     )
     parser.add_argument(
+        "--extra-bytes",
+        type=int,
+        default=0,
+        help="Optional extra payload bytes per TASK_DISPATCH to exercise fragmentation",
+    )
+    parser.add_argument(
         "--max-runtime",
         type=float,
         default=300.0,
@@ -563,6 +605,10 @@ def main():
 
     if args.task_timeout is not None and args.task_timeout <= 0:
         parser.error("--task-timeout must be positive")
+
+    max_extra = P.MAX_FRAGMENTS * P.MAX_PAYLOAD - 29
+    if not 0 <= args.extra_bytes <= max_extra:
+        parser.error(f"--extra-bytes must be between 0 and {max_extra}")
 
     server = Server(args)
     server.run()
