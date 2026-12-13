@@ -1,0 +1,5 @@
+[worker4] talking to ('127.0.0.1', 9001), log: C:\Users\toqay\RJDAP\results\loss5_20261213_171231_46_run5\worker4.csv
+[worker4] joined (heartbeat 1000 ms, base RTO 200 ms)
+[worker4] idle for 5.0s, stopping
+[worker4] tasks done: 230, compute time: 1381 ms, idle time: 6297 ms
+[worker4] retransmits: 13, gave up: 0, cache hits: 0, heartbeats: 13, rejoins: 4

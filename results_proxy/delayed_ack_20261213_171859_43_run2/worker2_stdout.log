@@ -1,0 +1,5 @@
+[worker2] talking to ('127.0.0.1', 9001), log: C:\Users\toqay\RJDAP\results\delayed_ack_20261213_171859_43_run2\worker2.csv
+[worker2] joined (heartbeat 1000 ms, base RTO 200 ms)
+[worker2] idle for 5.0s, stopping
+[worker2] tasks done: 249, compute time: 1804 ms, idle time: 39364 ms
+[worker2] retransmits: 0, gave up: 0, cache hits: 0, heartbeats: 46, rejoins: 4

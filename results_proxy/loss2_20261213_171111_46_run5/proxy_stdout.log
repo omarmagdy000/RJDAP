@@ -1,0 +1,1 @@
+[proxy] 127.0.0.1:9001 -> 127.0.0.1:9000 loss=0.02 delay_up=0.0ms delay_down=0.0ms jitter=0.0ms dup=0.0 seed=46

@@ -1,0 +1,5 @@
+date: 2026-12-13 17:08:45
+os: Windows-11-10.0.26300-SP0
+python: 3.12.7
+impairment: tests/lossy_proxy.py (no tc/netem on this machine)
+capture: C:\Program Files\Wireshark\dumpcap.exe

@@ -1,0 +1,8 @@
+scenario: delayed_ack
+seed: 42
+run: 1
+tasks: 1000
+impairment: lossy_proxy loss=0.0 delay_down_ms=150
+netem equivalent: prio + netem delay 150ms on sport 9000 (server outbound)
+os: Windows-11-10.0.26300-SP0
+python: 3.12.7

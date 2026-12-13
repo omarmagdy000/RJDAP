@@ -1,0 +1,9 @@
+scenario: crash
+seed: 42
+run: 1
+tasks: 1000
+impairment: lossy_proxy loss=0.0 delay_down_ms=0
+netem equivalent: none (kill worker 1 at ~50%)
+worker1 killed after 555 tasks were done
+os: Windows-11-10.0.26300-SP0
+python: 3.12.7
