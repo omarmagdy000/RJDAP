@@ -24,6 +24,7 @@ DIFFICULTY_BITS_D = 12
 HEARTBEAT_MS = 1000            # worker sends HEARTBEAT every second
 DEAD_AFTER_HEARTBEATS = 3      # no heartbeat for 3 intervals -> worker is dead
 BASE_RTO_MS = 200              # starting task timeout before the adaptive RTO kicks in
+RTO_MAX_MS = 2000
 MAX_RESULT_RETRIES = 5         # worker resends a result at most 5 times
 
 # where logs go

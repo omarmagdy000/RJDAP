@@ -17,7 +17,7 @@ DEAD_TIMEOUT = DEAD_AFTER_HEARTBEATS * HEARTBEAT_MS / 1000.0  # 3.0 seconds
 
 # Bounds for the adaptive timeout (RTO).
 RTO_MIN = BASE_RTO_MS / 1000.0  # 0.2 seconds
-RTO_MAX = 2.0                   # 2.0 seconds
+RTO_MAX = config.RTO_MAX_MS / 1000.0  # 2.0 seconds
 DEFAULT_COMPUTE_S = 0.05        # starting guess before we see our first result
 
 SOCKET_TIMEOUT = 0.05
