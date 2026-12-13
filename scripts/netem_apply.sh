@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Apply netem impairment rules on loopback (or given interface) for Milestone 2 scenarios.
 SCENARIO="${1:-baseline}"
 IFACE="${2:-lo}"
 
+# Always clear any leftover rules first so scenarios never mix
 sudo tc qdisc del dev "$IFACE" root 2>/dev/null || true
 
 case "$SCENARIO" in

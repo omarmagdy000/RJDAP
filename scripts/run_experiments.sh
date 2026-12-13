@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Run all Milestone 2 scenarios (5 seeds each) plus extra loss levels for plots
 SEEDS=(42 43 44 45 46)
 CORE_SCARIOS=("baseline" "loss10" "delayed_ack" "crash")
 SWEEP_SCARIOS=("loss2" "loss5" "loss15")
 
 mkdir -p results
 
+# Save machine and tool versions for reproducibility
 {
   echo "=== Environment Info ==="
   date
@@ -25,7 +27,7 @@ for SCENARIO in "${CORE_SCARIOS[@]}"; do
   done
 done
 
-echo "Running loss-sweep scenarios for R5 plots (5 runs each)..."
+echo "Running extra loss levels for R5 plots (5 runs each, seeds 42-46)..."
 for SCENARIO in "${SWEEP_SCARIOS[@]}"; do
   for i in "${!SEEDS[@]}"; do
     RUN_NUM=$((i + 1))
@@ -35,4 +37,4 @@ for SCENARIO in "${SWEEP_SCARIOS[@]}"; do
   done
 done
 
-echo "All experiments complete!"
+echo "All Milestone 2 experiments complete!"

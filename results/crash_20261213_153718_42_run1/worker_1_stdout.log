@@ -1,0 +1,2 @@
+[worker1] talking to ('127.0.0.1', 9000), log: results/crash_20261213_153718_42_run1/worker1.csv
+[worker1] joined (heartbeat 1000 ms, base RTO 200 ms)
