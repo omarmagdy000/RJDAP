@@ -2,8 +2,8 @@
 
 ```
 CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
-Mini-RFC (Phase 3 candidate: sections 1-6, 8-9 ready)   Editor: R1 (Omar Magdy)
-Status: DRAFT (awaiting R4 pcap excerpt for Sec. 7)     Wire version: 1  (tag protocol-v1)
+Mini-RFC (Final: sections 1-9 complete)                  Editor: R1 (Omar Magdy)
+Status: FINAL                                           Wire version: 1  (tag protocol-v1)
 ```
 
 > "RJDAP" is the working name. If the team picks a different unique name, change
@@ -313,7 +313,7 @@ All samples below are produced by `src/protocol.py` (Worker 3, Task 42).
    - clears the worker's `busy_task` if it still matches `Task_ID`,
    - records `avoid = old_worker_id` so the task is not immediately handed back to the worker that timed out (when $> 1$ worker is registered), and
    - pushes `Task_ID` back to the front of `pending` (`PENDING`).
-   - When re-dispatched (`attempt > 1`), `FLAG_RETX` (`0x02`) is set and `reassigned_task_count` increments by 1. `Attempt_Num` MUST NOT exceed `255`.
+   - When re-dispatched (`attempt > 1`), `FLAG_RETX` (`0x02`) is set and `reassigned_task_count` increments by 1. `Attempt_Num` saturates at `255` so a task is never dropped under extreme sustained loss.
 
 ### 4.4 Result Caching, Retransmission, and Duplicate Suppression
 
@@ -434,23 +434,30 @@ ts_us,node,role,event(send|recv|drop|timeout|reassign|dup),msg_type,task_id,work
 
 ---
 
-## 7. Example Walkthrough (Loss & Recovery)
+## 7. Example Walkthrough (Real `loss10` Capture)
 
-The trace below illustrates how RJDAP recovers from a dropped `ACK_RESULT` and a dropped `TASK_RESULT` under `loss 10%` (corresponding to `docs/pcap_excerpts/` once captured by R4 on Linux):
+The trace below is taken directly from the Linux `tc netem loss 10%` capture [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../results/loss10_20261213_153119_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt) and [`docs/pcap_excerpts/loss10_retransmission_excerpt.txt`](../pcap_excerpts/loss10_retransmission_excerpt.txt)):
 
-1. **Normal dispatch (`t = 0.0 ms`):**
-   - Server sends `TASK_DISPATCH` (`Worker_ID=2, Task_ID=41, Attempt=1, Flags=0x00, Len=29`).
-   - Worker 2 runs `run_task()` for `11.4 ms`, caches `(True, nonce, 11400)`, and sends `TASK_RESULT` (`Task_ID=41, Attempt=1, compute_us=11400`).
-2. **Dropped `ACK_RESULT` + Cumulative Bitmap Recovery (`t = 12.1 ms`):**
-   - Server marks Task `41` `DONE` and sends `ACK_RESULT` (`Task_ID=41`), which is **dropped by `netem loss 10%`**.
-   - At `t = 212.1 ms` (`base_rto = 200 ms`), Worker 2's timer expires: it resends cached `TASK_RESULT` (`Task_ID=41, Attempt=1, Flags=0x02 [RETX]`) **without recomputing**, and doubles its RTO to `400 ms`.
-   - Server receives the duplicate `TASK_RESULT`, sees `41 in self.done`, increments `duplicate_results_dropped`, logs `dup`, does **not** recount Task `41`, and re-sends `ACK_RESULT` (`Task_ID=41, bitmap=...`).
-   - *(Alternatively, if Worker 2 had already moved on and received `ACK_RESULT` for Task `42` with bit `0` set in `bitmap`, Worker 2's `decode_ack(42, payload)` returns `[42, 41, ...]` and clears Task `41` immediately.)*
-3. **Dropped `TASK_RESULT` + Server Timeout Reassignment (`loss10` / `crash`):**
-   - If `TASK_RESULT` is lost repeatedly past `TASK_TIMEOUT` (`2.0 s`), the server logs `reassign`, sets `avoid = 2`, and re-dispatches `Task_ID=41` with `Attempt_Num=2, Flags=0x02 [RETX]` to Worker 3.
-   - Whichever worker's valid `TASK_RESULT` arrives first transitions Task `41` to `DONE`; any later arrival is safely dropped as a duplicate and acknowledged.
+```text
+--- every packet of task 22 (seed 42, loss 10%) ---
+ frame     t (ms)  leg            type          fields
+    65     95.730  server->       TASK_DISPATCH w=1  task=22    att=1  flags=-         len=29  start=13410180000 count=20000 bits=12
+    84    309.423  ->server       TASK_RESULT   w=1  task=22    att=1  flags=RETX      len=13  found=1 nonce=13410186272 compute_us=9671
+    88    316.090  server->       ACK_RESULT    w=1  task=22    att=1  flags=-         len=4   bitmap=0x001ff7fb
+```
 
-> *[R4 action for Phase 2 finalization: paste the exact Wireshark/tshark frame numbers and hex excerpt from `results/loss10_*_run1/capture.pcap` into `docs/pcap_excerpts/` and link them here.]*
+1. **Dispatch (Frame 65, `t = 95.730 ms`):**
+   The Command Hub dispatches `Task_ID = 22` (`Attempt_Num = 1`) to Worker 1 (`w=1`). Worker 1 computes the SHA-256 search in `9,671 us` (`~9.67 ms`), caches `(found=1, nonce=13410186272, compute_us=9671)`, and sends the initial `TASK_RESULT`, which is **dropped by `netem loss 10%`**.
+2. **Retransmission Without Recomputing (Frame 84, `t = 309.423 ms`):**
+   Roughly `204 ms` later (`~213.7 ms` after dispatch = `9.7 ms` compute + `200 ms` `BASE_RTO_MS`), Worker 1's retransmission timer expires and resends the cached `TASK_RESULT` with `FLAG_RETX` (`0x02`) set (`compute_us` stays `9671`—proving no recomputation). Exact wire bytes of Frame 84:
+   ```text
+   15 02 00 01 00 00 00 16 01 01 00 0d 6a dd   <- 14-byte header (type=5, flags=0x02 RETX, w=1, task=22, att=1, len=13, crc=0x6add)
+   01 00 00 00 03 1f 4f 34 20 00 00 25 c7      <- 13-byte payload (found=1, nonce=13410186272, compute_us=9671)
+   ```
+3. **Cumulative Bitmap Acknowledgement (Frame 88, `t = 316.090 ms`):**
+   `6.67 ms` later, the Command Hub marks Task 22 `DONE` and replies with `ACK_RESULT` carrying `bitmap = 0x001ff7fb`, simultaneously confirming Task 22 and the completion status of the preceding 32 tasks.
+4. **Acceptance Summary Across All Captures ([`results/acceptance.csv`](../../results/acceptance.csv)):**
+   All 35+ runs across `baseline`, `crash`, `delayed_ack`, `loss2`, `loss5`, `loss10`, and `loss15` (seeds `42–46`) passed with **`1,000/1,000` tasks `DONE`** and **`0` tasks counted twice**.
 
 ## 8. Limitations and Differences from Known Protocols
 
