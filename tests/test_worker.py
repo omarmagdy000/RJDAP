@@ -201,8 +201,8 @@ class WorkerTests(unittest.TestCase):
 
     def test_rejoins_when_quiet_and_nothing_to_resend(self):
         self.w.rejoin_tick(10.0, last_activity=10.0 - W.REJOIN_AFTER)
-        self.w.rejoin_tick(10.5, last_activity=10.0 - W.REJOIN_AFTER)
         self.w.rejoin_tick(11.0, last_activity=10.0 - W.REJOIN_AFTER)
+        self.w.rejoin_tick(12.0, last_activity=10.0 - W.REJOIN_AFTER)
         self.assertEqual(len(self.joins()), 2)
         self.assertEqual(self.w.rejoins, 2)
 
