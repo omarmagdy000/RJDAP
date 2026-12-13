@@ -427,13 +427,19 @@ class Server:
             self.tasks[task_id]["result"] = result
             print(f"[server] Task {task_id} completed by worker {worker_id}")
 
-        # Free the worker if it is alive and was working on this task.
         worker = self.workers.get(worker_id)
         if worker is not None and worker["alive"]:
             worker["last_seen"] = now
-            if worker["busy_task"] == task_id:
-                worker["busy_task"] = None
-                worker["idle_since"] = now
+
+        # Free every worker still holding this task. A late result from an
+        # older attempt can finish a task that was already reassigned; the new
+        # holder would otherwise stay "busy" forever (the task is DONE, so its
+        # timeout never fires) and never get another dispatch.
+        for other in self.workers.values():
+            if other["busy_task"] == task_id:
+                other["busy_task"] = None
+                if other["alive"]:
+                    other["idle_since"] = now
 
         # Always send ACK_RESULT (even for duplicates) so the worker stops resending.
         self.send(
