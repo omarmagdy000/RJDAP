@@ -1,4 +1,4 @@
-"""RJDAP wire format, version 1: header, checksum and payload codecs.
+"""CRUX (Checksummed Reliable UDP eXecution) wire format, version 1.
 
 Owner: R1 (Protocol Architect). The server and workers touch the wire only
 through pack() / unpack() and the payload helpers below, so a change to the
@@ -15,7 +15,7 @@ from typing import NamedTuple
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-PROTOCOL_NAME = "RJDAP"
+PROTOCOL_NAME = "CRUX"
 VERSION = 1
 
 HEADER_FORMAT = "!BBHIBBHH"                    # network byte order, 14 bytes

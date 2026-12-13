@@ -1,20 +1,20 @@
-# RJDAP: Reliable Job Dispatch & Aggregation Protocol, Version 1
+# CRUX: Checksummed Reliable UDP eXecution, Version 1
 
 ```text
 CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
 Mini-RFC (Final: sections 1-9 complete)                  Editor: R1 (Omar Magdy)
-Status: FINAL                                           Wire version: 1 (tag protocol-v1)
+Status: FINAL                                           Protocol: CRUX v1 (tag protocol-v1)
 ```
 
-> "RJDAP" is the working name; if the team adopts a unique name, update `PROTOCOL_NAME` in `src/protocol.py` and the title above.
+> **CRUX** (*Checksummed Reliable UDP eXecution*, `PROTOCOL_NAME = "CRUX"` in `src/protocol.py`) is the team's unique protocol name for CSE361 Project 2 (RJDAP).
 
 ---
 
 ## 1. Introduction
 
-**Purpose.** RJDAP is an application-layer reliability protocol over UDP. One **Command Hub** (server) dispatches 1,000 independent, stateless compute tasks to a pool of **workers** ($\ge 4$) and collects results. Although UDP may lose, delay, duplicate, or reorder datagrams—and workers may crash—RJDAP guarantees that: (1) every task completes while at least one worker is alive, and (2) **every result is counted exactly once**.
+**Purpose.** CRUX is an application-layer reliability protocol over UDP. One **Command Hub** (server) dispatches 1,000 independent, stateless compute tasks to a pool of **workers** ($\ge 4$) and collects results. Although UDP may lose, delay, duplicate, or reorder datagrams—and workers may crash—CRUX guarantees that: (1) every task completes while at least one worker is alive, and (2) **every result is counted exactly once**.
 
-**Exactly-Once Model.** RJDAP combines **at-least-once delivery** (bounded retransmissions with backoff) with **idempotent receiving** (the Command Hub records completed `Task_ID`s in `done`, ignores repeats, and **re-ACKs** them so the sender stops).
+**Exactly-Once Model.** CRUX combines **at-least-once delivery** (bounded retransmissions with backoff) with **idempotent receiving** (the Command Hub records completed `Task_ID`s in `done`, ignores repeats, and **re-ACKs** them so the sender stops).
 
 **Scope & Language.** Covers registration, heartbeats, dispatch, result return, ACK, timeout reassignment, deduplication, CRC-16 integrity, and fragmentation ($> 512\text{ B}$). Out of scope: encryption, authentication, Internet congestion control. Key words **MUST**, **MUST NOT**, **SHOULD**, and **MAY** follow RFC 2119.
 
@@ -195,7 +195,7 @@ Excerpt from [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../resul
 
 | Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **RJDAP v1** |
 |---|---|---|---|---|
-| **Framing** | Kernel byte stream | 512 B UDP blocks | Encrypted UDP streams | Stateless UDP ($\le 526\text{ B}$), 14 B header |
+| **Transport** | Kernel byte stream | 512 B UDP blocks | Encrypted UDP streams | **CRUX v1** — Stateless UDP ($\le 526\text{ B}$), 14 B header |
 | **HoL Blocking** | Yes (whole stream) | Total | Per-stream | **None** across independent tasks |
 | **RTT / RTO** | Karn discards retx samples | Fixed | Packet-numbered | **M1:** Attempt-matched + subtracts `compute_us` |
 | **ACK Model** | Byte ACK + SACK ranges | Single block ACK | ACK ranges | **M2:** `Task_ID` + 32-bit task bitmap |
