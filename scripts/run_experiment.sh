@@ -44,6 +44,9 @@ if [[ "$RUN_NUM" -le 2 ]] && command -v tcpdump >/dev/null 2>&1; then
   sleep 0.5
 fi
 
+SERVER_EXTRA=()
+[[ "$SCENARIO" == frag* ]] && SERVER_EXTRA=(--extra-bytes 1200)
+
 # 3. Start Command Hub (server) and save its CSV log directly inside OUT_DIR
 python3 src/server.py \
   --host 127.0.0.1 \
@@ -51,7 +54,7 @@ python3 src/server.py \
   --seed "$SEED" \
   --scenario "$SCENARIO" \
   --run "$RUN_NUM" \
-  --log "${OUT_DIR}/server.csv" > "${OUT_DIR}/server_stdout.log" 2>&1 &
+  --log "${OUT_DIR}/server.csv" "${SERVER_EXTRA[@]}" > "${OUT_DIR}/server_stdout.log" 2>&1 &
 SERVER_PID=$!
 sleep 0.5
 
@@ -70,7 +73,10 @@ done
 
 # 5. For the crash scenario, kill worker 1 mid-run so the server has to reassign its tasks
 if [[ "$SCENARIO" == "crash" ]]; then
-  sleep 1.5
+  until [[ $(grep -c ",recv,TASK_RESULT," "${OUT_DIR}/server.csv" 2>/dev/null || true) -ge 500 ]]; do
+    kill -0 "$SERVER_PID" 2>/dev/null || break
+    sleep 0.02
+  done
   echo "[crash] Hard-killing Worker 1 (PID ${WORKER_PIDS[0]})..."
   kill -9 "${WORKER_PIDS[0]}" 2>/dev/null || true
 fi

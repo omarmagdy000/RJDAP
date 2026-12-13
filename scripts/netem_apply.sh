@@ -9,7 +9,7 @@ IFACE="${2:-lo}"
 sudo tc qdisc del dev "$IFACE" root 2>/dev/null || true
 
 case "$SCENARIO" in
-  baseline|crash)
+  baseline|crash|frag)
     echo "[netem] Scenario '$SCENARIO': no network impairment applied on $IFACE."
     ;;
   loss2)
@@ -19,6 +19,10 @@ case "$SCENARIO" in
   loss5)
     echo "[netem] Applying 5% packet loss on $IFACE..."
     sudo tc qdisc add dev "$IFACE" root netem loss 5%
+    ;;
+  frag_loss10)
+    echo "[netem] Applying 10% packet loss on $IFACE (fragmented tasks)..."
+    sudo tc qdisc add dev "$IFACE" root netem loss 10%
     ;;
   loss10)
     echo "[netem] Applying 10% packet loss on $IFACE..."
