@@ -1,5 +1,5 @@
 RJDAP - Reliable Job Dispatch & Aggregation Protocol
-CSE361 Computer Networks, Fall 2026 - Project 2 (RJDAP) - Phase 1 (Prototype)
+CSE361 Computer Networks, Fall 2026 - Project 2 (RJDAP) - Phase 2 (Feature Completion & Tests)
 =============================================================================
 
 
@@ -21,7 +21,8 @@ REQUIREMENTS
     - Python 3.10 or newer (tested with 3.12). Networking uses only the
       standard library (socket, struct, hashlib, binascii).
     - Optional, analysis only: pip install -r requirements.txt  (pandas, matplotlib)
-    - Optional, Linux only (Phase 2 scenarios): tc (iproute2), tcpdump, sudo.
+    - Optional, Linux only (netem scenarios): tc (iproute2), tcpdump, sudo.
+    - Optional, Windows pcaps: Wireshark (dumpcap) with Npcap loopback support.
 
 QUICK START - BASELINE (LAN) SCENARIO (tested on Linux; Windows/macOS untested)
     From the repository root:
@@ -46,12 +47,61 @@ RUN THE PIECES BY HAND (5 terminals)
     On Windows use "py -3" instead of "python3". Start the server first.
 
 UNIT TESTS
-        python3 -m unittest discover tests        (expected: Ran 25 tests ... OK)
+        python3 -m unittest discover tests        (expected: Ran 46 tests ... OK)
         python3 src/worker.py --check             (protocol self-test)
         python3 tests/check_duplicate.py          (expected: DUPLICATE CHECK PASS)
         python3 scripts/run_crash_check.py        (kills worker 1; expected: CRASH CHECK PASS)
 
-NETEM COMMANDS (Linux, used from Phase 2; <IF> = lo for loopback)
+PHASE 2 SCENARIOS - ALL TESTS
+    Linux with netem (the grading testbed):
+        bash scripts/run_experiments.sh        (4 core + 3 loss-sweep scenarios, 5 runs each)
+        bash scripts/run_experiment.sh loss10 42 1     (one scenario, seed, run number)
+
+    Any OS, no tc needed (impairment from tests/lossy_proxy.py, output in results_proxy/):
+        python3 scripts/run_scenarios.py                    (all 7 scenarios x 5 runs)
+        python3 scripts/run_scenarios.py loss10 crash       (only these)
+    The proxy sits between workers and server (workers -> :9001 -> server :9000)
+    and drops / delays packets with a seeded RNG. Each run folder has a
+    run_info.txt with the exact impairment and its netem equivalent.
+
+    Scenario      Impairment                              Acceptance
+    baseline      none                                    1000/1000, 0 duplicates, 0 reassigned
+    crash         kill -9 worker 1 at ~50% of tasks       its task reassigned, 1000/1000 done
+    loss2/5/15    loss 2% / 5% / 15%                      1000/1000, nothing counted twice
+    loss10        loss 10%                                duplicates dropped, nothing counted twice
+    delayed_ack   delay 150ms on server outbound only     1000/1000, no crash, bounded retransmits
+
+RESULTS, METRICS AND PLOTS (R5)
+    After the runs, from the repository root:
+        python3 analysis/aggregate.py          -> results/runs.csv, workers.csv, summary.csv,
+                                                  task_distribution.csv, acceptance.csv
+        python3 analysis/make_plots.py         -> docs/report/figures/*.png
+        python3 analysis/pcap_excerpt.py results/<run folder>/capture.pcap --out docs/pcap_excerpts/<name>.txt
+    Same for the proxy runs:
+        python3 analysis/aggregate.py results_proxy
+        python3 analysis/make_plots.py results_proxy docs/report/figures/proxy
+
+    results/ (netem, Linux) is the main data set: 36 runs, every run PASS.
+    results_proxy/ (lossy_proxy, Windows) repeats all 7 scenarios with the
+    server fix below as a cross-check: 35 runs, every run PASS. Medians agree
+    closely for the loss and delay scenarios; baseline completion time depends
+    on the machine (about 4.2 s on the WSL2 laptop, about 1.3 s on Windows).
+
+    summary.csv has min / median / max over the 5 runs for the 4 metrics in the
+    brief (total_completion_time_ms, reassigned_task_count,
+    duplicate_results_dropped, worker_idle_time_ms) plus retransmissions,
+    heartbeats and packet/byte counts. acceptance.csv marks every run PASS/FAIL
+    against the table above. Metric definitions are in the docstring of
+    analysis/aggregate.py. pcap_excerpt.py decodes our header from .pcap or
+    .pcapng with the standard library only (no tshark needed).
+
+    Raw evidence per run: results/<scenario>_<timestamp>_<seed>_run<N>/
+        server.csv, worker1-4.csv    per-packet logs (format below)
+        *_stdout.log                 console output of every process
+        capture.pcap                 runs 1 and 2 of every scenario
+        run_info.txt                 seed, impairment, OS, Python version
+
+NETEM COMMANDS (Linux; <IF> = lo for loopback)
     Apply:   sudo tc qdisc add dev <IF> root netem loss 10%
              sudo tc qdisc add dev <IF> root handle 1: prio
              sudo tc qdisc add dev <IF> parent 1:3 handle 30: netem delay 150ms
@@ -64,26 +114,37 @@ SEEDS
     42, 43, 44, 45, 46 (src/config.py). Results folders are named
     <scenario>_<timestamp>_<seed>_run<N>.
 
-ENVIRONMENT USED FOR THE PHASE 1 BASELINE NUMBERS
-    Linux (Ubuntu 24.04.5 LTS container), Python 3.12.3, loopback 127.0.0.1,
-    no tc/netem impairment. Timings differ per machine.
-    The scripts use portable Python calls but were tested on Linux only;
-    Windows and macOS are untested.
+ENVIRONMENT
+    Phase 1 baseline: Linux (Ubuntu 24.04.5 LTS container), Python 3.12.3,
+    loopback 127.0.0.1, no impairment.
+    Phase 2 results/: Linux (WSL2, kernel 6.18), Python 3.14.4, iproute2 6.19
+    tc netem on lo, pcaps from tcpdump (results/environment_info.txt).
+    Phase 2 results_proxy/: Windows 11, Python 3.12.7, tests/lossy_proxy.py,
+    pcaps from dumpcap on the Npcap loopback adapter
+    (results_proxy/environment_info.txt). Timings differ per machine.
 
 LAYOUT
     src/       protocol.py (wire format), server.py, worker.py, tasks.py, logger.py, config.py
-    scripts/   run_baseline.py (portable), run_crash_check.py, run_experiment.sh, run_experiments.sh, netem_*.sh   <-- changed
-    tests/     test_protocol.py, test_tasks.py, check_duplicate.py, stub_server.py   <-- changed
-    analysis/  aggregate.py, make_plots.py
-    docs/      proposal/, rfc/ (Mini-RFC), diagrams/ (FSM + sequence PNGs), report/
+    scripts/   run_baseline.py, run_scenarios.py (portable), run_crash_check.py,
+               run_experiment.sh, run_experiments.sh, netem_*.sh
+    tests/     test_protocol.py, test_tasks.py, test_worker.py, check_duplicate.py,
+               stub_server.py, lossy_proxy.py
+    analysis/  aggregate.py, make_plots.py, pcap_excerpt.py, fake_data.py
+    docs/      proposal/, rfc/ (Mini-RFC), diagrams/, pcap_excerpts/, report/figures/
     results/   run output (logs, CSV, pcap)
 
 LOG FORMAT (CSV, one line per packet event)
     ts_us,node,role,event(send|recv|drop|timeout|reassign|dup),msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run
 
-PHASE 1 STATUS
-    Known issue: without heartbeats the hub keeps giving tasks to a dead worker (Phase 2 fix).
-    Done: wire format v1 + tests, JOIN/JOIN_ACK + TASK_DISPATCH/TASK_RESULT/ACK_RESULT
-    exchange, duplicate suppression and timeout reassignment on the server, CSV packet
-    logs, baseline script. Planned for Phase 2: worker HEARTBEAT, result retransmission
-    with adaptive RTO (M1), fragmentation, netem scenarios, pcaps, plots.
+PHASE 2 STATUS
+    Done: worker HEARTBEAT + dead-worker detection, adaptive RTO on server and
+    worker, fragmented TASK_DISPATCH, result retransmission with cached results,
+    rejoin after silence, all 7 scenarios run 5 times each with logs, CSVs and
+    pcaps, metrics + acceptance table + plots, Mini-RFC sections 4-9.
+    Fixed during the Phase 2 runs: a late result for a task that had already been
+    reassigned left the new worker marked busy forever, which could stall a run
+    under heavy loss (src/server.py now frees every worker holding a finished task).
+    The netem runs in results/ were made before this fix and did not hit it; the
+    proxy runs in results_proxy/ were made after it.
+    Limitations: the proxy runs show the protocol's behaviour, not kernel-level
+    timing; see Mini-RFC section 8.
