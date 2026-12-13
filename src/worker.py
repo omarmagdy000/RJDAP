@@ -14,7 +14,7 @@ from logger import Logger
 SOCKET_TIMEOUT = 0.05
 JOIN_INTERVAL = 0.5
 REJOIN_AFTER = 2.0
-RTO_MAX = 2.0
+RTO_MAX = getattr(config, "RTO_MAX_MS", 2000) / 1000
 FRAGMENT_TIMEOUT = 2.0
 
 
