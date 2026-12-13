@@ -346,12 +346,8 @@ class Server:
             return False
 
         task = self.tasks[task_id]
-        if task["attempt"] >= MAX_ATTEMPTS:
-            print(f"[server] Task {task_id} hit max attempts ({MAX_ATTEMPTS}), skipping")
-            self.log.event("drop", P.TASK_DISPATCH, task_id, worker_id, task["attempt"], 0)
-            return False
-
-        task["attempt"] += 1
+        if task["attempt"] < MAX_ATTEMPTS:
+            task["attempt"] += 1
         attempt = task["attempt"]
 
         # Any attempt after the first counts as a reassignment.
