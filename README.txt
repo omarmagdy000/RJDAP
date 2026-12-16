@@ -84,7 +84,7 @@ RESULTS, METRICS AND PLOTS (R5)
         python3 analysis/aggregate.py results_proxy
         python3 analysis/make_plots.py results_proxy docs/report/figures/proxy
 
-    results/ (netem, Linux) is the main data set: 36 runs, every run PASS.
+    results/ (netem, Linux) is the main data set: 46 runs, every run PASS.
     results_proxy/ (lossy_proxy, Windows) repeats all 7 scenarios with the
     server fix below as a cross-check: 35 runs, every run PASS. Medians agree
     closely for the loss and delay scenarios; baseline completion time depends
