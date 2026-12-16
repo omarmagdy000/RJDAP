@@ -2,8 +2,8 @@
 
 ```text
 CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
-Mini-RFC (Final: sections 1-9 complete)                  Editor: R1 (Omar Magdy)
-Status: FINAL                                           Protocol: CRUX v1 (tag protocol-v1)
+Mini-RFC (Phase 2 submission: sections 1-7 + preview 8-9) Editor: R1 (Omar Magdy)
+Status: PHASE 2                                          Protocol: CRUX v1 (tag protocol-v1)
 ```
 
 > **CRUX** (*Checksummed Reliable UDP eXecution*, `PROTOCOL_NAME = "CRUX"` in `src/protocol.py`) is the team's unique protocol name for CSE361 Project 2 (RJDAP).
@@ -135,7 +135,7 @@ stateDiagram-v2
 
 ---
 
-## 4. Protocol Procedures
+## 4. Communication Procedures
 
 1. **Registration & Quiet-Period Rejoin:** Workers send `WORKER_JOIN` every `500 ms` until `JOIN_ACK` or `TASK_DISPATCH`. Hub refreshes `(addr, last_seen)` and replies with `JOIN_ACK` without resetting in-flight tasks. If a worker has no unacked results and hears nothing for `2 x heartbeat_ms` (`2.0 s`), it re-sends `WORKER_JOIN` to recover from lost packets.
 2. **Heartbeats & Liveness:** Workers send `HEARTBEAT` every `HEARTBEAT_MS = 1000 ms`. Any valid packet refreshes `last_seen` at the Hub. After `DEAD_AFTER_HEARTBEATS = 3` (`3.0 s`) of silence, the Hub marks the worker `DEAD` and moves its `DISPATCHED` tasks to `PENDING` (`reassigned_task_count++`). Only `WORKER_JOIN` transitions `DEAD` $\to$ `ALIVE`.
@@ -145,7 +145,7 @@ stateDiagram-v2
 
 ---
 
-## 5. Reliability and Performance
+## 5. Reliability & Performance Features
 
 ### 5.1 Adaptive RTO (M1) & Cumulative ACK Bitmap (M2)
 Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `src/config.py`: `BASE_RTO_MS = 200 ms` (`0.2 s`) and `RTO_MAX_MS = 2000 ms` (`2.0 s`).
@@ -163,7 +163,7 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 
 ---
 
-## 6. Experiment Plan
+## 6. Experimental Evaluation Plan
 
 - **Testbed:** Linux loopback (`lo`), Hub on `127.0.0.1:9000`, `4` workers, `1,000` tasks, deterministic seeds `[42, 43, 44, 45, 46]` (`5` runs/scenario). `scripts/run_experiments.sh` invokes `run_experiment.sh`; `scripts/netem_apply.sh` + `netem_clear.sh` (`trap ... EXIT`) ensure qdisc cleanup. `tcpdump` captures $\ge 2$ `.pcap`s/scenario.
 - **Scenarios:** `baseline` (no impairment), `crash` (`kill -9` Worker 1 mid-run), `loss10` (`tc qdisc add dev lo root netem loss 10%`), `delayed_ack` (`prio` + `u32 sport 9000` + `netem delay 150ms`), plus loss sweep `loss2`, `loss5`, `loss15`.
@@ -171,7 +171,7 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 
 ---
 
-## 7. Example Walkthrough (Real `loss10` Capture)
+## 7. Example Use Case Walkthrough
 
 Excerpt from [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../results/loss10_20261213_153119_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt)):
 
@@ -193,7 +193,7 @@ Excerpt from [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../resul
 
 **Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment.
 
-| Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **RJDAP v1** |
+| Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **CRUX v1** |
 |---|---|---|---|---|
 | **Transport** | Kernel byte stream | 512 B UDP blocks | Encrypted UDP streams | **CRUX v1** — Stateless UDP ($\le 526\text{ B}$), 14 B header |
 | **HoL Blocking** | Yes (whole stream) | Total | Per-stream | **None** across independent tasks |
