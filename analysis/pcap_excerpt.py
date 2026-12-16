@@ -126,6 +126,9 @@ def detail(h, payload):
         if h.msg_type == P.TASK_DISPATCH and h.frag_count == 1:
             d = P.decode_dispatch(payload)
             return f"start={d.start_nonce} count={d.count} bits={d.difficulty_bits}"
+        if h.msg_type == P.TASK_DISPATCH:
+            return (f"frag={h.frag_idx} of {h.frag_count}"
+                    f"  udp={P.HEADER_SIZE + h.payload_len} B")
         if h.msg_type == P.HEARTBEAT:
             return f"state={'BUSY' if P.decode_heartbeat(payload).state else 'IDLE'}"
     except (P.ProtocolError, struct.error):

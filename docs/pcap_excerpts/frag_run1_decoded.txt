@@ -1,0 +1,35 @@
+RJDAP pcap excerpt: results/frag_20261216_160334_42_run1/capture.pcap
+packets decoded: 5056  (RETX flag set on 0)
+per type: ACK_RESULT=1000, HEARTBEAT=44, JOIN_ACK=4, TASK_DISPATCH=3000, TASK_RESULT=1000, WORKER_JOIN=8
+time is ms since the first RJDAP packet in the capture
+
+--- first 20 packets ---
+ frame     t (ms)  leg            type          fields
+     1      0.000  ->server       WORKER_JOIN   w=2  task=0     att=0  flags=-         len=0   
+     2      1.733  server->       JOIN_ACK      w=2  task=0     att=0  flags=-         len=4   
+     3      4.556  ->server       WORKER_JOIN   w=3  task=0     att=0  flags=-         len=0   
+     4      4.557  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG      len=512 frag=0 of 3  udp=526 B
+     5      5.748  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG      len=512 frag=1 of 3  udp=526 B
+     6      5.818  ->server       HEARTBEAT     w=2  task=0     att=0  flags=-         len=9   state=IDLE
+     7      7.150  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG|LAST len=205 frag=2 of 3  udp=219 B
+     8     10.366  server->       JOIN_ACK      w=3  task=0     att=0  flags=-         len=4   
+     9     12.561  server->       TASK_DISPATCH w=3  task=2     att=1  flags=FRAG      len=512 frag=0 of 3  udp=526 B
+    10     12.871  ->server       TASK_RESULT   w=2  task=1     att=1  flags=-         len=13  found=1 nonce=13409760311 compute_us=1459
+    11     14.274  server->       TASK_DISPATCH w=3  task=2     att=1  flags=FRAG      len=512 frag=1 of 3  udp=526 B
+    12     14.321  ->server       HEARTBEAT     w=3  task=0     att=0  flags=-         len=9   state=IDLE
+    13     16.033  server->       TASK_DISPATCH w=3  task=2     att=1  flags=FRAG|LAST len=205 frag=2 of 3  udp=219 B
+    14     20.694  server->       ACK_RESULT    w=2  task=1     att=1  flags=-         len=4   bitmap=0x00000000
+    15     22.137  server->       TASK_DISPATCH w=2  task=3     att=1  flags=FRAG      len=512 frag=0 of 3  udp=526 B
+    16     23.537  server->       TASK_DISPATCH w=2  task=3     att=1  flags=FRAG      len=512 frag=1 of 3  udp=526 B
+    17     24.759  server->       TASK_DISPATCH w=2  task=3     att=1  flags=FRAG|LAST len=205 frag=2 of 3  udp=219 B
+    18     27.058  ->server       WORKER_JOIN   w=1  task=0     att=0  flags=-         len=0   
+    19     29.569  server->       JOIN_ACK      w=1  task=0     att=0  flags=-         len=4   
+    20     31.021  server->       TASK_DISPATCH w=1  task=4     att=1  flags=FRAG      len=512 frag=0 of 3  udp=526 B
+
+--- every packet of task 1 ---
+ frame     t (ms)  leg            type          fields
+     4      4.557  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG      len=512 frag=0 of 3  udp=526 B
+     5      5.748  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG      len=512 frag=1 of 3  udp=526 B
+     7      7.150  server->       TASK_DISPATCH w=2  task=1     att=1  flags=FRAG|LAST len=205 frag=2 of 3  udp=219 B
+    10     12.871  ->server       TASK_RESULT   w=2  task=1     att=1  flags=-         len=13  found=1 nonce=13409760311 compute_us=1459
+    14     20.694  server->       ACK_RESULT    w=2  task=1     att=1  flags=-         len=4   bitmap=0x00000000

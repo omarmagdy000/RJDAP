@@ -15,6 +15,16 @@ delayed_ack,43,2,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PA
 delayed_ack,44,3,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
 delayed_ack,45,4,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
 delayed_ack,46,5,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
+frag,42,1,1000,1000,0,0,0,all tasks done exactly once,PASS
+frag,43,2,1000,1000,0,0,0,all tasks done exactly once,PASS
+frag,44,3,1000,1000,0,0,0,all tasks done exactly once,PASS
+frag,45,4,1000,1000,0,0,0,all tasks done exactly once,PASS
+frag,46,5,1000,1000,0,0,0,all tasks done exactly once,PASS
+frag_loss10,42,1,1000,1000,0,390,46,all tasks done exactly once,PASS
+frag_loss10,43,2,1000,1000,0,384,42,all tasks done exactly once,PASS
+frag_loss10,44,3,1000,1000,0,398,33,all tasks done exactly once,PASS
+frag_loss10,45,4,1000,1000,0,403,43,all tasks done exactly once,PASS
+frag_loss10,46,5,1000,1000,0,395,37,all tasks done exactly once,PASS
 loss10,42,1,1000,1000,0,143,26,"all tasks done, no result counted twice",PASS
 loss10,43,2,1000,1000,0,125,26,"all tasks done, no result counted twice",PASS
 loss10,44,3,1000,1000,0,128,23,"all tasks done, no result counted twice",PASS

@@ -30,7 +30,7 @@ os.makedirs(OUT, exist_ok=True)
 runs = pd.read_csv(os.path.join(RESULTS, "runs.csv"))
 workers = pd.read_csv(os.path.join(RESULTS, "workers.csv"))
 
-ORDER = ["baseline", "crash", "loss2", "loss5", "loss10", "loss15", "delayed_ack"]
+ORDER = ["baseline", "crash", "loss2", "loss5", "loss10", "loss15", "delayed_ack", "frag", "frag_loss10"]
 BLUE, RED, GREY = "#3b6ea5", "#b0452a", "#c9d3e0"
 WCOLORS = ["#3b6ea5", "#e08a2c", "#4f9a5b", "#9c5aa8"]
 saved = []
