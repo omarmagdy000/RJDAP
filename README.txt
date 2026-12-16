@@ -56,6 +56,7 @@ PHASE 2 SCENARIOS - ALL TESTS
     Linux with netem (the grading testbed):
         bash scripts/run_experiments.sh        (4 core + 3 loss-sweep scenarios, 5 runs each)
         bash scripts/run_experiment.sh loss10 42 1     (one scenario, seed, run number)
+        bash scripts/run_experiment.sh frag_loss10 42 1   (fragmentation: frag or frag_loss10, run one by one)
 
     Any OS, no tc needed (impairment from tests/lossy_proxy.py, output in results_proxy/):
         python3 scripts/run_scenarios.py                    (all 7 scenarios x 5 runs)
@@ -70,6 +71,8 @@ PHASE 2 SCENARIOS - ALL TESTS
     loss2/5/15    loss 2% / 5% / 15%                      1000/1000, nothing counted twice
     loss10        loss 10%                                duplicates dropped, nothing counted twice
     delayed_ack   delay 150ms on server outbound only     1000/1000, no crash, bounded retransmits
+    frag          none, each task sent as 3 fragments     1000/1000, nothing counted twice
+    frag_loss10   loss 10%, each task sent as 3 fragments 1000/1000, nothing counted twice
 
 RESULTS, METRICS AND PLOTS (R5)
     After the runs, from the repository root:
@@ -107,7 +110,7 @@ NETEM COMMANDS (Linux; <IF> = lo for loopback)
              sudo tc qdisc add dev <IF> parent 1:3 handle 30: netem delay 150ms
              sudo tc filter add dev <IF> protocol ip parent 1:0 prio 3 u32 match ip sport 9000 0xffff flowid 1:3
     Remove:  sudo tc qdisc del dev <IF> root     (or: bash scripts/netem_clear.sh lo)
-    Scripts: scripts/netem_apply.sh <baseline|crash|loss2|loss5|loss10|loss15|delayed_ack> <IF>
+    Scripts: scripts/netem_apply.sh <baseline|crash|loss2|loss5|loss10|loss15|delayed_ack|frag|frag_loss10> <IF>
 
 SEEDS
     Task generation is deterministic: random.Random(seed). Runs use seeds
