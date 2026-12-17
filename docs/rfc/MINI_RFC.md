@@ -141,7 +141,7 @@ stateDiagram-v2
 2. **Heartbeats & Liveness:** Workers send `HEARTBEAT` every `HEARTBEAT_MS = 1000 ms`. Any valid packet refreshes `last_seen` at the Hub. After `DEAD_AFTER_HEARTBEATS = 3` (`3.0 s`) of silence, the Hub marks the worker `DEAD` and moves its `DISPATCHED` tasks to `PENDING` (`reassigned_task_count++`). Only `WORKER_JOIN` transitions `DEAD` $\to$ `ALIVE`.
 3. **Dispatch & Reassignment:** Hub pops `pending` for `ALIVE` idle workers (`attempt += 1`, saturated at `255` so tasks are never dropped). On task deadline expiry, Hub logs `reassign`, sets `avoid = old_worker_id` (skipped if $> 1$ alive worker), and re-queues `Task_ID` to `pending` (`FLAG_RETX` set when `attempt > 1`).
 4. **Result Caching, Backoff & Deduplication:** Workers cache results by `Task_ID` and never recompute on duplicate dispatches. Unacked `TASK_RESULT`s retransmit with `FLAG_RETX` and `rto = min(RTO_MAX, rto * 2)` up to `MAX_RESULT_RETRIES = 5` (`config.RTO_MAX_MS = 2000 ms` / `2.0 s`). At the Hub, the first valid result transitions `Task_ID` to `DONE`; any later result increments `duplicate_results_dropped`, logs `dup`, is not recounted, and is re-ACKed.
-5. **Fragmentation & Reassembly:** Payloads $> 512\text{ B}$ are split into $\le 15$ fragments (`FLAG_FRAG`, `FLAG_LAST` on last). `Reassembler` buffers out-of-order fragments by `(worker_id, task_id, attempt)`, discards stale attempts, and expires incomplete buffers after `FRAGMENT_TIMEOUT = 2.0 s`.
+5. **Fragmentation & Reassembly:** Payloads $> 512\text{ B}$ are split into $\le 15$ fragments (`FLAG_FRAG`, `FLAG_LAST` on last). `Reassembler` buffers out-of-order fragments by `(task_id, attempt)`, discards stale attempts, and expires incomplete buffers after `FRAGMENT_TIMEOUT = 2.0 s`.
 
 ---
 
@@ -166,7 +166,7 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 ## 6. Experimental Evaluation Plan
 
 - **Testbed:** Linux loopback (`lo`), Hub on `127.0.0.1:9000`, `4` workers, `1,000` tasks, deterministic seeds `[42, 43, 44, 45, 46]` (`5` runs/scenario). `scripts/run_experiments.sh` invokes `run_experiment.sh`; `scripts/netem_apply.sh` + `netem_clear.sh` (`trap ... EXIT`) ensure qdisc cleanup. `tcpdump` captures $\ge 2$ `.pcap`s/scenario.
-- **Scenarios:** `baseline` (no impairment), `crash` (`kill -9` Worker 1 mid-run), `loss10` (`tc qdisc add dev lo root netem loss 10%`), `delayed_ack` (`prio` + `u32 sport 9000` + `netem delay 150ms`), plus loss sweep `loss2`, `loss5`, `loss15`.
+- **Scenarios:** `baseline` (no impairment), `crash` (`kill -9` Worker 1 mid-run), `loss10` (`tc qdisc add dev lo root netem loss 10%`), `delayed_ack` (`prio` + `u32 sport 9000` + `netem delay 150ms`), `frag` and `frag_loss10` (each task padded to `1,229` bytes and sent as `3` fragments, without and with `10%` loss), plus loss sweep `loss2`, `loss5`, `loss15`.
 - **CSV Schema & Metrics:** `ts_us,node,role,event,msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run`. `analysis/aggregate.py` & `make_plots.py` compute min/median/max of `total_completion_time`, `reassigned_task_count`, `duplicate_results_dropped`, and `worker_idle_time_ms`.
 
 ---
@@ -185,13 +185,13 @@ Excerpt from [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../resul
 1. **Frame 65 (`95.73 ms`):** Hub dispatches Task 22 to Worker 1. Worker 1 computes in `9.67 ms`, caches `(1, 13410186272, 9671)`, and sends `TASK_RESULT`, which is dropped by `netem loss 10%`.
 2. **Frame 84 (`309.42 ms`):** After `BASE_RTO_MS = 200 ms`, Worker 1 resends the cached result with `FLAG_RETX (0x02)` and identical `compute_us=9671`:
    `15 02 00 01 00 00 00 16 01 01 00 0d 6a dd` (header) | `01 00 00 00 03 1f 4f 34 20 00 00 25 c7` (payload).
-3. **Frame 88 (`316.09 ms`):** Hub marks Task 22 `DONE` and replies with `ACK_RESULT` (`bitmap = 0x001ff7fb`), confirming Task 22 and preceding completed tasks. Across all 35+ runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
+3. **Frame 88 (`316.09 ms`):** Hub marks Task 22 `DONE` and replies with `ACK_RESULT` (`bitmap = 0x001ff7fb`), confirming Task 22 and preceding completed tasks. Across all 46 runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
 
 ---
 
 ## 8. Limitations and Differences from Known Protocols
 
-**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment.
+**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 46 runs, workers gave up on a result 8 times—always on one of the last tasks after the Hub had already counted it and exited, so nothing was lost).
 
 | Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **CRUX v1** |
 |---|---|---|---|---|
