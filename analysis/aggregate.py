@@ -25,8 +25,9 @@ How each metric is found in the logs (log schema is in src/logger.py):
     worker_idle_time_ms        worker: time from its first packet until the run
                                ended (last task DONE, or its own last packet if
                                it died earlier) minus time computing; computing
-                               = "recv TASK_DISPATCH" -> first "send TASK_RESULT"
-                               for that task. Reported as the mean over workers.
+                               = last "recv TASK_DISPATCH" -> first "send
+                               TASK_RESULT" for that task (the last fragment,
+                               if the task was fragmented). Reported as the mean over workers.
 
 Exactly-once check: every task must be counted DONE once. The server prints
 "Task N completed by worker W" exactly when it counts a task, so the
@@ -82,8 +83,9 @@ def worker_times(w, end_us):
     """tasks computed, busy ms and idle ms for one worker's log lines."""
     got = w[(w["event"] == "recv") & (w["msg_type"] == "TASK_DISPATCH")]
     sent = w[(w["event"] == "send") & (w["msg_type"] == "TASK_RESULT")]
-    start = got.groupby("task_id")["ts_us"].min()     # first time we got the task
     end = sent.groupby("task_id")["ts_us"].min()      # first time we sent its result
+    got = got[got["ts_us"] <= got["task_id"].map(end)]
+    start = got.groupby("task_id")["ts_us"].max()     # last packet of the task before that
     both = pd.concat([start, end], axis=1, keys=["s", "e"]).dropna()
     busy_us = (both["e"] - both["s"]).clip(lower=0).sum()
     last = min(w["ts_us"].max(), end_us) if pd.notna(end_us) else w["ts_us"].max()
