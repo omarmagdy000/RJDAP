@@ -410,7 +410,8 @@ class Server:
             print(f"[server] Invalid result for task {task_id}")
             return
 
-        self.update_rto(worker_id, task_id, header.attempt, result.compute_us, now)
+        if not header.flags & P.FLAG_RETX:
+            self.update_rto(worker_id, task_id, header.attempt, result.compute_us, now)
 
         # Count each task only once. If it's already done, drop it as a duplicate.
         if task_id in self.done:
