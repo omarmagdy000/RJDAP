@@ -1,9 +1,11 @@
 # CRUX: Checksummed Reliable UDP eXecution, Version 1
 
 ```text
-CSE361 Computer Networks, Fall 2026                     Team: RJDAP (5 members)
-Mini-RFC (Phase 2 submission: sections 1-7 + preview 8-9) Editor: R1 (Omar Magdy)
-Status: PHASE 2                                          Protocol: CRUX v1 (tag protocol-v1)
+CSE361 Computer Networks, Fall 2026                     Team 26 (RJDAP)
+Mini-RFC (Final: sections 1-9)                          Editor: R1 (Omar Magdy)
+Status: FINAL                                           Protocol: CRUX v1 (tag protocol-v1)
+Authors: Omar Magdy Abd El Monem Mohamed (R1), Mariam Tarek Mohamed (R2),
+         Sama Shaaban Shehata El Sayed (R3), Jenny Samuel Magdy (R4), Toqa Osama Hamdi Yehia (R5)
 ```
 
 > **CRUX** (*Checksummed Reliable UDP eXecution*, `PROTOCOL_NAME = "CRUX"` in `src/protocol.py`) is the team's unique protocol name for CSE361 Project 2 (RJDAP).
