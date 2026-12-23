@@ -86,10 +86,11 @@ RESULTS, METRICS AND PLOTS (R5)
 
     results/ (netem, Linux) is the main data set: 45 runs, every run PASS.
     results_proxy/ (lossy_proxy, Windows) repeats 7 of the 9 scenarios (not frag
-    and frag_loss10) with the server fix below as a cross-check: 35 runs, every
-    run PASS. Times depend on the machine and on how the impairment is made:
-    the baseline median is about 0.8 s in results/ and 1.3 s in results_proxy/,
-    delayed_ack about 38.3 s and 41.1 s.
+    and frag_loss10) as a cross-check: 35 runs, every run PASS. They were made
+    before the Phase 3 timer fix described under STATUS. Times
+    depend on the machine and on how the impairment is made: the baseline median is
+    about 0.8 s in results/ and 1.3 s in results_proxy/, delayed_ack about 38.2 s
+    and 41.1 s.
 
     summary.csv has min / median / max over the runs of each scenario for the 4 metrics in the
     brief (total_completion_time_ms, reassigned_task_count,
@@ -150,8 +151,11 @@ STATUS
     Fixed during the Phase 2 runs: a late result for a task that had already been
     reassigned left the new worker marked busy forever, which could stall a run
     under heavy loss (src/server.py now frees every worker holding a finished task).
-    An earlier set of netem runs was partly made before this fix and was slowed by
-    it, so all runs in results/ were repeated with the fixed code. The earlier set
-    is in the git history (tag phase-2).
+    Fixed in Phase 3: a result resent by a worker keeps its attempt number, so the
+    hub's RTT sample included the worker's wait and its timeout grew under loss.
+    src/server.py now ignores samples from results with the RETX flag.
+    All runs in results/ were repeated with the final code. The earlier sets are in
+    the git history (tag phase-2, and commit b2290f2 for the runs just before the
+    timer fix).
     Limitations: the proxy runs show the protocol's behaviour, not kernel-level
     timing; see Mini-RFC section 8.

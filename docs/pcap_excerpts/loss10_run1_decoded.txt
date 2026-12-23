@@ -1,37 +1,37 @@
-RJDAP pcap excerpt: results/loss10_20261223_210511_42_run1/capture.pcap
-packets decoded: 3033  (RETX flag set on 230)
-per type: ACK_RESULT=923, HEARTBEAT=60, JOIN_ACK=4, TASK_DISPATCH=1018, TASK_RESULT=1020, WORKER_JOIN=8
+RJDAP pcap excerpt: results/loss10_20261223_221150_42_run1/capture.pcap
+packets decoded: 3007  (RETX flag set on 204)
+per type: ACK_RESULT=911, HEARTBEAT=49, JOIN_ACK=4, TASK_DISPATCH=1012, TASK_RESULT=1023, WORKER_JOIN=8
 time is ms since the first RJDAP packet in the capture
 
 --- first 20 packets ---
  frame     t (ms)  leg            type          fields
-     1      0.000  ->server       WORKER_JOIN   w=1  task=0     att=0  flags=-         len=0   
-     2      0.084  ->server       WORKER_JOIN   w=4  task=0     att=0  flags=-         len=0   
-     3      0.241  server->       JOIN_ACK      w=1  task=0     att=0  flags=-         len=4   
-     4      0.314  server->       TASK_DISPATCH w=1  task=1     att=1  flags=-         len=29  start=13409760000 count=20000 bits=12
-     5      0.396  server->       JOIN_ACK      w=4  task=0     att=0  flags=-         len=4   
-     6      0.521  server->       TASK_DISPATCH w=4  task=2     att=1  flags=-         len=29  start=13409780000 count=20000 bits=12
-     7      0.594  ->server       HEARTBEAT     w=1  task=0     att=0  flags=-         len=9   state=IDLE
-     8      0.667  ->server       HEARTBEAT     w=4  task=0     att=0  flags=-         len=9   state=IDLE
-     9      0.876  ->server       TASK_RESULT   w=1  task=1     att=1  flags=-         len=13  found=1 nonce=13409760311 compute_us=200
-    10      0.989  server->       TASK_DISPATCH w=1  task=3     att=1  flags=-         len=29  start=13409800000 count=20000 bits=12
-    11      2.257  ->server       TASK_RESULT   w=1  task=3     att=1  flags=-         len=13  found=1 nonce=13409801750 compute_us=1112
-    12      2.369  server->       ACK_RESULT    w=1  task=3     att=1  flags=-         len=4   bitmap=0x00000002
-    13      2.402  server->       TASK_DISPATCH w=1  task=4     att=1  flags=-         len=29  start=13409820000 count=20000 bits=12
-    14      3.780  ->server       TASK_RESULT   w=4  task=2     att=1  flags=-         len=13  found=1 nonce=13409785378 compute_us=3048
-    15      3.893  server->       ACK_RESULT    w=4  task=2     att=1  flags=-         len=4   bitmap=0x00000001
-    16      3.927  server->       TASK_DISPATCH w=4  task=5     att=1  flags=-         len=29  start=13409840000 count=20000 bits=12
-    17      4.545  ->server       TASK_RESULT   w=4  task=5     att=1  flags=-         len=13  found=1 nonce=13409840928 compute_us=494
-    18      4.608  ->server       TASK_RESULT   w=1  task=4     att=1  flags=-         len=13  found=1 nonce=13409823710 compute_us=2050
-    19      4.638  server->       ACK_RESULT    w=4  task=5     att=1  flags=-         len=4   bitmap=0x0000000e
-    20      4.671  server->       TASK_DISPATCH w=4  task=6     att=1  flags=-         len=29  start=13409860000 count=20000 bits=12
+     1      0.000  ->server       WORKER_JOIN   w=3  task=0     att=0  flags=-         len=0   
+     2      0.190  server->       JOIN_ACK      w=3  task=0     att=0  flags=-         len=4   
+     3      0.258  server->       TASK_DISPATCH w=3  task=1     att=1  flags=-         len=29  start=13409760000 count=20000 bits=12
+     4      0.362  ->server       HEARTBEAT     w=3  task=0     att=0  flags=-         len=9   state=IDLE
+     5      0.629  ->server       TASK_RESULT   w=3  task=1     att=1  flags=-         len=13  found=1 nonce=13409760311 compute_us=194
+     6      0.728  server->       TASK_DISPATCH w=3  task=2     att=1  flags=-         len=29  start=13409780000 count=20000 bits=12
+     7      1.920  ->server       WORKER_JOIN   w=4  task=0     att=0  flags=-         len=0   
+     8      2.134  server->       JOIN_ACK      w=4  task=0     att=0  flags=-         len=4   
+     9      2.181  server->       TASK_DISPATCH w=4  task=3     att=1  flags=-         len=29  start=13409800000 count=20000 bits=12
+    10      2.374  ->server       HEARTBEAT     w=4  task=0     att=0  flags=-         len=9   state=IDLE
+    11      3.386  ->server       TASK_RESULT   w=4  task=3     att=1  flags=-         len=13  found=1 nonce=13409801750 compute_us=941
+    12      3.485  server->       ACK_RESULT    w=4  task=3     att=1  flags=-         len=4   bitmap=0x00000002
+    13      3.519  server->       TASK_DISPATCH w=4  task=4     att=1  flags=-         len=29  start=13409820000 count=20000 bits=12
+    14      3.752  ->server       TASK_RESULT   w=3  task=2     att=1  flags=-         len=13  found=1 nonce=13409785378 compute_us=2883
+    15      3.855  server->       ACK_RESULT    w=3  task=2     att=1  flags=-         len=4   bitmap=0x00000001
+    16      3.889  server->       TASK_DISPATCH w=3  task=5     att=1  flags=-         len=29  start=13409840000 count=20000 bits=12
+    17      4.503  ->server       TASK_RESULT   w=3  task=5     att=1  flags=-         len=13  found=1 nonce=13409840928 compute_us=496
+    18      4.719  server->       ACK_RESULT    w=3  task=5     att=1  flags=-         len=4   bitmap=0x0000000e
+    19      4.762  server->       TASK_DISPATCH w=3  task=6     att=1  flags=-         len=29  start=13409860000 count=20000 bits=12
+    20      5.748  ->server       TASK_RESULT   w=4  task=4     att=1  flags=-         len=13  found=1 nonce=13409823710 compute_us=2061
 
---- every packet of task 9 ---
+--- every packet of task 41 ---
  frame     t (ms)  leg            type          fields
-    29     10.264  server->       TASK_DISPATCH w=4  task=9     att=1  flags=-         len=29  start=13409920000 count=20000 bits=12
-    41    211.888  ->server       TASK_RESULT   w=4  task=9     att=1  flags=RETX      len=13  found=1 nonce=13409920111 compute_us=68
-    42    212.159  server->       ACK_RESULT    w=4  task=9     att=1  flags=-         len=4   bitmap=0x000000fd
+   116     74.053  server->       TASK_DISPATCH w=3  task=41    att=1  flags=-         len=29  start=13410560000 count=20000 bits=12
+   149    276.230  ->server       TASK_RESULT   w=3  task=41    att=1  flags=RETX      len=13  found=1 nonce=13410561218 compute_us=920
+   150    276.389  server->       ACK_RESULT    w=3  task=41    att=1  flags=-         len=4   bitmap=0xffffffff
 
-hex of frame 41 (first retransmission of task 9):
-15 02 00 04 00 00 00 09 01 01 00 0d 28 0a   <- 14-byte header
-01 00 00 00 03 1f 4b 24 6f 00 00 00 44   <- payload
+hex of frame 149 (first retransmission of task 41):
+15 02 00 03 00 00 00 29 01 01 00 0d 21 f9   <- 14-byte header
+01 00 00 00 03 1f 54 ec c2 00 00 03 98   <- payload

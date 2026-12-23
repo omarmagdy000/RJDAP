@@ -1,5 +1,0 @@
-[worker3] talking to ('127.0.0.1', 9000), log: results/delayed_ack_20261223_210822_44_run3/worker3.csv
-[worker3] joined (heartbeat 1000 ms, base RTO 200 ms)
-[worker3] idle for 3.0s, stopping
-[worker3] tasks done: 250, compute time: 564 ms, idle time: 37476 ms
-[worker3] retransmits: 0, gave up: 0, cache hits: 0, heartbeats: 41, rejoins: 1

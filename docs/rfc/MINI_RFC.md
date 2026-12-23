@@ -78,7 +78,7 @@ stateDiagram-v2
 ```
 
 ### 2.3 Original Mechanisms
-- **M1 (Compute-Compensated, Attempt-Matched Adaptive Timeout):** `TASK_RESULT` echoes `Attempt_Num` and reports `compute_us`. The Hub computes network RTT (`t_recv - t_send - compute_us`) and sets per-task timeout to `min(RTO_MAX, RTO + 1.5 * expected_compute)`. `Attempt_Num` shows which dispatch a result answers, so the Hub can also sample re-dispatched tasks. It does not separate a result resent by the worker (`FLAG_RETX`) from the first copy, so that sample includes the worker's wait (Section 8).
+- **M1 (Compute-Compensated, Attempt-Matched Adaptive Timeout):** `TASK_RESULT` echoes `Attempt_Num` and reports `compute_us`. The Hub computes network RTT (`t_recv - t_send - compute_us`) and sets per-task timeout to `min(RTO_MAX, RTO + 1.5 * expected_compute)`. `Attempt_Num` shows which dispatch a result answers, so the Hub can also sample re-dispatched tasks. A result resent by the worker (`FLAG_RETX`) keeps its `Attempt_Num`, and its sample would include the worker's wait, so the Hub ignores it for timing (Karn's rule).
 - **M2 (Cumulative 32-Bit ACK Bitmap):** `ACK_RESULT` confirms `header.task_id` plus a 32-bit bitmap of `Task_ID - 1 .. Task_ID - 32`. Unlike TCP SACK (ordered byte ranges), M2 confirms unordered, independent tasks so a surviving ACK cancels prior lost-ACK retransmissions.
 
 ---
@@ -152,7 +152,7 @@ stateDiagram-v2
 
 ### 5.1 Adaptive RTO (M1) & Cumulative ACK Bitmap (M2)
 Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `src/config.py`: `BASE_RTO_MS = 200 ms` (`0.2 s`) and `RTO_MAX_MS = 2000 ms` (`2.0 s`).
-- **M1:** On first valid sample (`sample = t_recv - t_send - compute_us` at Hub; un-retransmitted `t_ack - t_send` at worker), `SRTT = sample`, `RTTVAR = sample / 2`. Thereafter:
+- **M1:** On first valid sample (`sample = t_recv - t_send - compute_us` at Hub; `t_ack - t_send` at worker; both only for results sent without `FLAG_RETX`), `SRTT = sample`, `RTTVAR = sample / 2`. Thereafter:
   `RTTVAR = 0.75*RTTVAR + 0.25*|SRTT - sample|`; `SRTT = 0.875*SRTT + 0.125*sample`; `RTO = clamp(SRTT + 4*RTTVAR, BASE_RTO, RTO_MAX)`. Hub task deadline is `min(RTO_MAX, RTO + 1.5 * expected_compute)`.
 - **M2:** Hub sets bit `i` in `ACK_RESULT` if `(task_id - 1 - i) in done` (`0 <= i < 32`); worker clears all confirmed `Task_ID`s on receipt.
 
@@ -176,25 +176,25 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 
 ## 7. Example Use Case Walkthrough
 
-Excerpt from [`results/loss10_20261223_210511_42_run1/capture.pcap`](../../results/loss10_20261223_210511_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt)):
+Excerpt from [`results/loss10_20261223_221150_42_run1/capture.pcap`](../../results/loss10_20261223_221150_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt)):
 
 ```text
  frame     t (ms)  leg            type          fields
-    29     10.264  server->       TASK_DISPATCH w=4  task=9     att=1  flags=-     len=29  start=13409920000 count=20000 bits=12
-    41    211.888  ->server       TASK_RESULT   w=4  task=9     att=1  flags=RETX  len=13  found=1 nonce=13409920111 compute_us=68
-    42    212.159  server->       ACK_RESULT    w=4  task=9     att=1  flags=-     len=4   bitmap=0x000000fd
+   116     74.053  server->       TASK_DISPATCH w=3  task=41    att=1  flags=-     len=29  start=13410560000 count=20000 bits=12
+   149    276.230  ->server       TASK_RESULT   w=3  task=41    att=1  flags=RETX  len=13  found=1 nonce=13410561218 compute_us=920
+   150    276.389  server->       ACK_RESULT    w=3  task=41    att=1  flags=-     len=4   bitmap=0xffffffff
 ```
 
-1. **Frame 29 (`10.26 ms`):** Hub dispatches Task 9 to Worker 4. Worker 4 computes in `68 us`, caches `(1, 13409920111, 68)`, and sends `TASK_RESULT`, which is dropped by `netem loss 10%`.
-2. **Frame 41 (`211.89 ms`):** After `BASE_RTO_MS = 200 ms`, Worker 4 resends the cached result with `FLAG_RETX (0x02)` and identical `compute_us=68`:
-   `15 02 00 04 00 00 00 09 01 01 00 0d 28 0a` (header) | `01 00 00 00 03 1f 4b 24 6f 00 00 00 44` (payload).
-3. **Frame 42 (`212.16 ms`):** Hub marks Task 9 `DONE` and replies with `ACK_RESULT` (`bitmap = 0x000000fd`), confirming Task 9 and preceding completed tasks. Across all 45 runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
+1. **Frame 116 (`74.05 ms`):** Hub dispatches Task 41 to Worker 3. Worker 3 computes in `920 us`, caches `(1, 13410561218, 920)`, and sends `TASK_RESULT`, which is dropped by `netem loss 10%`.
+2. **Frame 149 (`276.23 ms`):** After `BASE_RTO_MS = 200 ms`, Worker 3 resends the cached result with `FLAG_RETX (0x02)` and identical `compute_us=920`:
+   `15 02 00 03 00 00 00 29 01 01 00 0d 21 f9` (header) | `01 00 00 00 03 1f 54 ec c2 00 00 03 98` (payload).
+3. **Frame 150 (`276.39 ms`):** Hub marks Task 41 `DONE` and replies with `ACK_RESULT` (`bitmap = 0xffffffff`), confirming Task 41 and all 32 tasks before it. Across all 45 runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
 
 ---
 
 ## 8. Limitations and Differences from Known Protocols
 
-**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 45 runs, workers gave up on a result 9 times—always on one of the last tasks after the Hub had already counted it and exited, so nothing was lost); (7) results resent by a worker inflate the Hub's RTT samples, so its timeout grows under loss (the Hub should skip samples from results with `FLAG_RETX`).
+**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 45 runs, workers gave up on a result 11 times—always on a result from the last second of a run that the Hub had already counted before it exited, so nothing was lost).
 
 | Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **CRUX v1** |
 |---|---|---|---|---|
