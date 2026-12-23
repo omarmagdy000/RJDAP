@@ -84,12 +84,12 @@ RESULTS, METRICS AND PLOTS (R5)
         python3 analysis/aggregate.py results_proxy
         python3 analysis/make_plots.py results_proxy docs/report/figures/proxy
 
-    results/ (netem, Linux) is the main data set: 46 runs, every run PASS.
+    results/ (netem, Linux) is the main data set: 45 runs, every run PASS.
     results_proxy/ (lossy_proxy, Windows) repeats 7 of the 9 scenarios (not frag
     and frag_loss10) with the server fix below as a cross-check: 35 runs, every
-    run PASS. The delayed_ack medians agree closely (41.6 s and 41.1 s); the
-    other times depend on the machine (baseline about 4.2 s on the WSL2 laptop,
-    about 1.3 s on Windows).
+    run PASS. Times depend on the machine and on how the impairment is made:
+    the baseline median is about 0.8 s in results/ and 1.3 s in results_proxy/,
+    delayed_ack about 38.3 s and 41.1 s.
 
     summary.csv has min / median / max over the runs of each scenario for the 4 metrics in the
     brief (total_completion_time_ms, reassigned_task_count,
@@ -121,8 +121,10 @@ SEEDS
 ENVIRONMENT
     Phase 1 baseline: Linux (Ubuntu 24.04.5 LTS container), Python 3.12.3,
     loopback 127.0.0.1, no impairment.
-    Phase 2 results/: Linux (WSL2, kernel 6.18), Python 3.14.4, iproute2 6.19
-    tc netem on lo, pcaps from tcpdump (results/environment_info.txt).
+    results/: Linux (WSL2, kernel 6.18), Python 3.14.4, iproute2 6.19 tc netem on
+    lo inside a private network namespace (unshare -Urn), pcaps from tcpdump
+    (results/environment_info.txt). All 45 runs were made on 23 December 2026 on
+    one machine with the same code.
     Phase 2 results_proxy/: Windows 11, Python 3.12.7, tests/lossy_proxy.py,
     pcaps from dumpcap on the Npcap loopback adapter
     (results_proxy/environment_info.txt). Timings differ per machine.
@@ -143,17 +145,13 @@ LOG FORMAT (CSV, one line per packet event)
 STATUS
     Done: worker HEARTBEAT + dead-worker detection, adaptive RTO on server and
     worker, fragmented TASK_DISPATCH, result retransmission with cached results,
-    rejoin after silence, all 9 scenarios run at least 5 times each with logs, CSVs and
+    rejoin after silence, all 9 scenarios run 5 times each with logs, CSVs and
     pcaps, metrics + acceptance table + plots, Mini-RFC sections 4-9.
     Fixed during the Phase 2 runs: a late result for a task that had already been
     reassigned left the new worker marked busy forever, which could stall a run
     under heavy loss (src/server.py now frees every worker holding a finished task).
-    The frag and frag_loss10 runs and all runs in results_proxy/ were made after
-    this fix. The other 36 runs in results/ were made before it, and some hit it:
-    in 3 of the 5 loss10 runs and 3 of the 5 loss15 runs one worker got no tasks
-    for the last 10 to 23 s, so their completion and idle times are too high.
-    Every task was still completed and counted once.
-    In the crash runs in results/ worker 1 was killed at about 30% of the tasks;
-    the script now waits for 50%.
+    An earlier set of netem runs was partly made before this fix and was slowed by
+    it, so all runs in results/ were repeated with the fixed code. The earlier set
+    is in the git history (tag phase-2).
     Limitations: the proxy runs show the protocol's behaviour, not kernel-level
     timing; see Mini-RFC section 8.

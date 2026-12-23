@@ -1,16 +1,15 @@
 scenario,seed,run,tasks_done,tasks_total,tasks_counted_twice,reassigned,duplicates_dropped,criterion,result
 baseline,42,1,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
-baseline,42,1,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
 baseline,43,2,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
 baseline,44,3,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
 baseline,45,4,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
 baseline,46,5,1000,1000,0,0,0,"all tasks done, zero duplicates",PASS
-crash,42,1,1000,1000,0,14,0,"worker 1 killed, its task reassigned, 100% done",PASS
-crash,43,2,1000,1000,0,14,0,"worker 1 killed, its task reassigned, 100% done",PASS
-crash,44,3,1000,1000,0,14,0,"worker 1 killed, its task reassigned, 100% done",PASS
-crash,45,4,1000,1000,0,14,0,"worker 1 killed, its task reassigned, 100% done",PASS
-crash,46,5,1000,1000,0,6,2,"worker 1 killed, its task reassigned, 100% done",PASS
-delayed_ack,42,1,1000,1000,0,0,1,"all tasks done with delayed ACKs, no crash",PASS
+crash,42,1,1000,1000,0,3,0,"worker 1 killed, its task reassigned, 100% done",PASS
+crash,43,2,1000,1000,0,3,0,"worker 1 killed, its task reassigned, 100% done",PASS
+crash,44,3,1000,1000,0,3,0,"worker 1 killed, its task reassigned, 100% done",PASS
+crash,45,4,1000,1000,0,3,0,"worker 1 killed, its task reassigned, 100% done",PASS
+crash,46,5,1000,1000,0,3,0,"worker 1 killed, its task reassigned, 100% done",PASS
+delayed_ack,42,1,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
 delayed_ack,43,2,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
 delayed_ack,44,3,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
 delayed_ack,45,4,1000,1000,0,0,0,"all tasks done with delayed ACKs, no crash",PASS
@@ -20,28 +19,28 @@ frag,43,2,1000,1000,0,0,0,all tasks done exactly once,PASS
 frag,44,3,1000,1000,0,0,0,all tasks done exactly once,PASS
 frag,45,4,1000,1000,0,0,0,all tasks done exactly once,PASS
 frag,46,5,1000,1000,0,0,0,all tasks done exactly once,PASS
-frag_loss10,42,1,1000,1000,0,390,46,all tasks done exactly once,PASS
-frag_loss10,43,2,1000,1000,0,384,42,all tasks done exactly once,PASS
-frag_loss10,44,3,1000,1000,0,398,33,all tasks done exactly once,PASS
-frag_loss10,45,4,1000,1000,0,403,43,all tasks done exactly once,PASS
-frag_loss10,46,5,1000,1000,0,395,37,all tasks done exactly once,PASS
-loss10,42,1,1000,1000,0,143,26,"all tasks done, no result counted twice",PASS
-loss10,43,2,1000,1000,0,125,26,"all tasks done, no result counted twice",PASS
-loss10,44,3,1000,1000,0,128,23,"all tasks done, no result counted twice",PASS
-loss10,45,4,1000,1000,0,111,22,"all tasks done, no result counted twice",PASS
-loss10,46,5,1000,1000,0,125,34,"all tasks done, no result counted twice",PASS
-loss15,42,1,1000,1000,0,219,48,"all tasks done, no result counted twice",PASS
-loss15,43,2,1000,1000,0,193,39,"all tasks done, no result counted twice",PASS
-loss15,44,3,1000,1000,0,190,50,"all tasks done, no result counted twice",PASS
-loss15,45,4,1000,1000,0,191,42,"all tasks done, no result counted twice",PASS
-loss15,46,5,1000,1000,0,185,41,"all tasks done, no result counted twice",PASS
-loss2,42,1,1000,1000,0,24,4,"all tasks done, no result counted twice",PASS
-loss2,43,2,1000,1000,0,25,9,"all tasks done, no result counted twice",PASS
-loss2,44,3,1000,1000,0,25,4,"all tasks done, no result counted twice",PASS
-loss2,45,4,1000,1000,0,27,3,"all tasks done, no result counted twice",PASS
-loss2,46,5,1000,1000,0,19,1,"all tasks done, no result counted twice",PASS
-loss5,42,1,1000,1000,0,67,17,"all tasks done, no result counted twice",PASS
-loss5,43,2,1000,1000,0,69,20,"all tasks done, no result counted twice",PASS
-loss5,44,3,1000,1000,0,51,15,"all tasks done, no result counted twice",PASS
-loss5,45,4,1000,1000,0,56,13,"all tasks done, no result counted twice",PASS
-loss5,46,5,1000,1000,0,52,18,"all tasks done, no result counted twice",PASS
+frag_loss10,42,1,1000,1000,0,362,47,all tasks done exactly once,PASS
+frag_loss10,43,2,1000,1000,0,375,42,all tasks done exactly once,PASS
+frag_loss10,44,3,1000,1000,0,356,35,all tasks done exactly once,PASS
+frag_loss10,45,4,1000,1000,0,432,52,all tasks done exactly once,PASS
+frag_loss10,46,5,1000,1000,0,397,41,all tasks done exactly once,PASS
+loss10,42,1,1000,1000,0,137,20,"all tasks done, no result counted twice",PASS
+loss10,43,2,1000,1000,0,120,27,"all tasks done, no result counted twice",PASS
+loss10,44,3,1000,1000,0,144,30,"all tasks done, no result counted twice",PASS
+loss10,45,4,1000,1000,0,128,30,"all tasks done, no result counted twice",PASS
+loss10,46,5,1000,1000,0,119,28,"all tasks done, no result counted twice",PASS
+loss15,42,1,1000,1000,0,189,43,"all tasks done, no result counted twice",PASS
+loss15,43,2,1000,1000,0,198,61,"all tasks done, no result counted twice",PASS
+loss15,44,3,1000,1000,0,213,45,"all tasks done, no result counted twice",PASS
+loss15,45,4,1000,1000,0,216,46,"all tasks done, no result counted twice",PASS
+loss15,46,5,1000,1000,0,181,40,"all tasks done, no result counted twice",PASS
+loss2,42,1,1000,1000,0,19,2,"all tasks done, no result counted twice",PASS
+loss2,43,2,1000,1000,0,18,3,"all tasks done, no result counted twice",PASS
+loss2,44,3,1000,1000,0,28,6,"all tasks done, no result counted twice",PASS
+loss2,45,4,1000,1000,0,28,2,"all tasks done, no result counted twice",PASS
+loss2,46,5,1000,1000,0,13,1,"all tasks done, no result counted twice",PASS
+loss5,42,1,1000,1000,0,56,8,"all tasks done, no result counted twice",PASS
+loss5,43,2,1000,1000,0,50,6,"all tasks done, no result counted twice",PASS
+loss5,44,3,1000,1000,0,61,9,"all tasks done, no result counted twice",PASS
+loss5,45,4,1000,1000,0,58,11,"all tasks done, no result counted twice",PASS
+loss5,46,5,1000,1000,0,55,8,"all tasks done, no result counted twice",PASS

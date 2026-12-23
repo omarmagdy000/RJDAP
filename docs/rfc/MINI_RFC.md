@@ -175,25 +175,25 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 
 ## 7. Example Use Case Walkthrough
 
-Excerpt from [`results/loss10_20261213_153119_42_run1/capture.pcap`](../../results/loss10_20261213_153119_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt)):
+Excerpt from [`results/loss10_20261223_210511_42_run1/capture.pcap`](../../results/loss10_20261223_210511_42_run1/capture.pcap) (decoded in [`docs/pcap_excerpts/loss10_run1_decoded.txt`](../pcap_excerpts/loss10_run1_decoded.txt)):
 
 ```text
  frame     t (ms)  leg            type          fields
-    65     95.730  server->       TASK_DISPATCH w=1  task=22    att=1  flags=-     len=29  start=13410180000 count=20000 bits=12
-    84    309.423  ->server       TASK_RESULT   w=1  task=22    att=1  flags=RETX  len=13  found=1 nonce=13410186272 compute_us=9671
-    88    316.090  server->       ACK_RESULT    w=1  task=22    att=1  flags=-     len=4   bitmap=0x001ff7fb
+    29     10.264  server->       TASK_DISPATCH w=4  task=9     att=1  flags=-     len=29  start=13409920000 count=20000 bits=12
+    41    211.888  ->server       TASK_RESULT   w=4  task=9     att=1  flags=RETX  len=13  found=1 nonce=13409920111 compute_us=68
+    42    212.159  server->       ACK_RESULT    w=4  task=9     att=1  flags=-     len=4   bitmap=0x000000fd
 ```
 
-1. **Frame 65 (`95.73 ms`):** Hub dispatches Task 22 to Worker 1. Worker 1 computes in `9.67 ms`, caches `(1, 13410186272, 9671)`, and sends `TASK_RESULT`, which is dropped by `netem loss 10%`.
-2. **Frame 84 (`309.42 ms`):** After `BASE_RTO_MS = 200 ms`, Worker 1 resends the cached result with `FLAG_RETX (0x02)` and identical `compute_us=9671`:
-   `15 02 00 01 00 00 00 16 01 01 00 0d 6a dd` (header) | `01 00 00 00 03 1f 4f 34 20 00 00 25 c7` (payload).
-3. **Frame 88 (`316.09 ms`):** Hub marks Task 22 `DONE` and replies with `ACK_RESULT` (`bitmap = 0x001ff7fb`), confirming Task 22 and preceding completed tasks. Across all 46 runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
+1. **Frame 29 (`10.26 ms`):** Hub dispatches Task 9 to Worker 4. Worker 4 computes in `68 us`, caches `(1, 13409920111, 68)`, and sends `TASK_RESULT`, which is dropped by `netem loss 10%`.
+2. **Frame 41 (`211.89 ms`):** After `BASE_RTO_MS = 200 ms`, Worker 4 resends the cached result with `FLAG_RETX (0x02)` and identical `compute_us=68`:
+   `15 02 00 04 00 00 00 09 01 01 00 0d 28 0a` (header) | `01 00 00 00 03 1f 4b 24 6f 00 00 00 44` (payload).
+3. **Frame 42 (`212.16 ms`):** Hub marks Task 9 `DONE` and replies with `ACK_RESULT` (`bitmap = 0x000000fd`), confirming Task 9 and preceding completed tasks. Across all 45 runs in [`results/acceptance.csv`](../../results/acceptance.csv), every scenario passed with `1,000/1,000` tasks `DONE` and `0` counted twice.
 
 ---
 
 ## 8. Limitations and Differences from Known Protocols
 
-**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 46 runs, workers gave up on a result 8 times—always on one of the last tasks after the Hub had already counted it and exited, so nothing was lost).
+**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 45 runs, workers gave up on a result 9 times—always on one of the last tasks after the Hub had already counted it and exited, so nothing was lost).
 
 | Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **CRUX v1** |
 |---|---|---|---|---|
