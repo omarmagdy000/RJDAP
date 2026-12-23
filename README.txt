@@ -129,6 +129,8 @@ ENVIRONMENT
     Phase 2 results_proxy/: Windows 11, Python 3.12.7, tests/lossy_proxy.py,
     pcaps from dumpcap on the Npcap loopback adapter
     (results_proxy/environment_info.txt). Timings differ per machine.
+    Tables and plots (analysis/): Windows 11, Python 3.15.0, pandas 3.1.0,
+    matplotlib 3.11.2. src/ needs no extra libraries.
 
 LAYOUT
     src/       protocol.py (wire format), server.py, worker.py, tasks.py, logger.py, config.py
