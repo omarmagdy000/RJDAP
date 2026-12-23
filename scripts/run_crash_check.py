@@ -3,7 +3,7 @@ import argparse, os, re, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()
-ap.add_argument("--kill-after", type=float, default=1.0)
+ap.add_argument("--kill-at", type=int, default=300)
 ap.add_argument("--task-timeout", type=float, default=0.5)
 ap.add_argument("--seed", type=int, default=42)
 a = ap.parse_args()
@@ -18,9 +18,14 @@ time.sleep(0.5)
 ws = [subprocess.Popen([py, "src/worker.py", "--id", str(i), "--seed", str(a.seed), "--scenario", "crashcheck",
                         "--log", os.path.join(out, f"worker{i}.csv"), "--max-idle", "3"], cwd=ROOT,
                        stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT) for i in range(1, 5)]
-time.sleep(a.kill_after)
+log = os.path.join(out, "server.csv")
+while srv.poll() is None:
+    with open(log) as f:
+        if f.read().count(",recv,TASK_RESULT,") >= a.kill_at:
+            break
+    time.sleep(0.01)
 ws[0].kill()
-print(f"killed worker 1 after {a.kill_after}s")
+print(f"killed worker 1 after {a.kill_at} results")
 srv.wait(timeout=300)
 for w in ws[1:]:
     try: w.wait(timeout=15)
