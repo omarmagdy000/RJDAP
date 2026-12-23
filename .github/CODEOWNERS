@@ -1,15 +1,15 @@
-# Owners per file (replace with each member's GitHub username)
+# Owners per file
 /src/protocol.py @omarmagdy000
 /tests/test_protocol.py @omarmagdy000
 /docs/rfc/ @omarmagdy000
 /docs/proposal/ @omarmagdy000
 /docs/diagrams/ @omarmagdy000
-/src/server.py @R2
-/src/worker.py @R3
-/scripts/ @R4
-/results/ @R4
-/src/logger.py @R5
-/analysis/ @R5
-/docs/report/ @R5
-/docs/slides/ @R5
-/README.txt @R5
+/src/server.py @MariamTarek123
+/src/worker.py @Elsamasemo
+/scripts/ @jennysam06
+/results/ @jennysam06
+/src/logger.py @toqayehiaa
+/analysis/ @toqayehiaa
+/docs/report/ @toqayehiaa
+/docs/slides/ @toqayehiaa
+/README.txt @toqayehiaa

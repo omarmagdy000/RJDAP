@@ -20,7 +20,7 @@ How each metric is found in the logs (log schema is in src/logger.py):
     total_completion_time_ms   server: first "send TASK_DISPATCH" to the moment
                                the last task got its first "recv TASK_RESULT"
     reassigned_task_count      server: (task, attempt) pairs dispatched with
-                               attempt > 1 (Mini-RFC 6.3)
+                               attempt > 1 (Mini-RFC section 4)
     duplicate_results_dropped  server: number of "dup" lines
     worker_idle_time_ms        worker: time from its first packet until the run
                                ended (last task DONE, or its own last packet if

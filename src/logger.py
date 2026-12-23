@@ -1,6 +1,6 @@
 """CSV packet logger. Owner: R5.
 
-One line per packet event, using the schema the team froze in PROJECT_GUIDE.md:
+One line per packet event, using the team's schema (LOG FORMAT in README.txt):
 
     ts_us,node,role,event,msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run
 

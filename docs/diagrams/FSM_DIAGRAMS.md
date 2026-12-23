@@ -33,9 +33,9 @@ Each of the 1,000 tasks in the Command Hub transitions independently through thr
 ```mermaid
 stateDiagram-v2
     [*] --> PENDING : tasks.make_tasks(1000, seed)
-    PENDING --> DISPATCHED : Idle ALIVE worker available<br/>send TASK_DISPATCH (attempt += 1)<br/>start task deadline min(RTO_MAX, RTO + 1.5 * E[compute])
+    PENDING --> DISPATCHED : Idle ALIVE worker available<br/>send TASK_DISPATCH (attempt += 1)<br/>if attempt > 1: reassigned_task_count += 1<br/>start task deadline min(RTO_MAX, RTO + 1.5 * E[compute])
     DISPATCHED --> DONE : First valid TASK_RESULT arrives<br/>record result, send ACK_RESULT (with bitmap)
-    DISPATCHED --> PENDING : Task deadline expires OR assigned worker -> DEAD<br/>reassigned_task_count += 1
+    DISPATCHED --> PENDING : Task deadline expires OR assigned worker -> DEAD<br/>log reassign, avoid = old worker
     PENDING --> DONE : Late valid TASK_RESULT from earlier attempt arrives<br/>record result, send ACK_RESULT (first result wins)
     DONE --> DONE : Any subsequent TASK_RESULT for this Task_ID<br/>duplicate_results_dropped += 1<br/>DO NOT count again, re-send ACK_RESULT
     DONE --> [*] : All 1,000 tasks in DONE state
@@ -50,7 +50,7 @@ stateDiagram-v2
     [*] --> ALIVE : Receive WORKER_JOIN<br/>register addr, last_seen = now<br/>send JOIN_ACK(heartbeat_ms, base_rto_ms)
     ALIVE --> ALIVE : Receive HEARTBEAT or TASK_RESULT<br/>last_seen = now, update RTT if sample valid
     ALIVE --> ALIVE : Receive duplicate WORKER_JOIN<br/>last_seen = now, re-send JOIN_ACK
-    ALIVE --> DEAD : now - last_seen > 3 * heartbeat_ms<br/>move worker's DISPATCHED tasks -> PENDING<br/>reassigned_task_count += k
+    ALIVE --> DEAD : now - last_seen > 3 * heartbeat_ms<br/>move worker's DISPATCHED task -> PENDING
     DEAD --> ALIVE : Receive WORKER_JOIN<br/>last_seen = now, send JOIN_ACK
 ```
 
@@ -61,8 +61,8 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> JOINING : Start worker (--id, --server)
-    JOINING --> JOINING : 500 ms timer expires without JOIN_ACK<br/>re-send WORKER_JOIN (FLAG_RETX)
-    JOINING --> IDLE : Receive JOIN_ACK<br/>save heartbeat_ms & base_rto_ms, start heartbeat timer
+    JOINING --> JOINING : 500 ms timer expires without JOIN_ACK<br/>re-send WORKER_JOIN
+    JOINING --> IDLE : Receive JOIN_ACK (or first TASK_DISPATCH)<br/>save heartbeat_ms & base_rto_ms, start heartbeat timer
 
     IDLE --> IDLE : heartbeat_ms timer fires -> send HEARTBEAT(STATE_IDLE)
     IDLE --> WAIT_ACK : Receive TASK_DISPATCH for Task_ID already in cache<br/>re-send cached TASK_RESULT (NO recompute!)
@@ -72,9 +72,10 @@ stateDiagram-v2
     REASSEMBLING --> COMPUTING : All fragments received -> reassemble payload
 
     IDLE --> COMPUTING : Receive unfragmented TASK_DISPATCH (new Task_ID)
-    COMPUTING --> WAIT_ACK : SHA-256 search finishes in compute_us<br/>cache Result under Task_ID<br/>send TASK_RESULT, tries = 1, timer = RTO
+    COMPUTING --> WAIT_ACK : SHA-256 search finishes in compute_us<br/>cache Result under Task_ID<br/>send TASK_RESULT, tries = 0, timer = RTO
 
-    WAIT_ACK --> WAIT_ACK : Retransmit timer expires AND tries < 5<br/>re-send cached TASK_RESULT (FLAG_RETX)<br/>tries += 1, timer = RTO * 2^(tries-1)
+    WAIT_ACK --> WAIT_ACK : Retransmit timer expires AND tries < 5<br/>re-send cached TASK_RESULT (FLAG_RETX)<br/>tries += 1, timer = min(RTO_MAX, timer * 2)
+    WAIT_ACK --> COMPUTING : Receive TASK_DISPATCH (new Task_ID)<br/>old result keeps its own retransmit timer
     WAIT_ACK --> IDLE : Receive ACK_RESULT where decode_ack() contains Task_ID<br/>stop retransmit timer
     WAIT_ACK --> IDLE : Retransmit timer expires AND tries == 5<br/>stop retrying (keep result in cache in case server re-dispatches)
 ```
