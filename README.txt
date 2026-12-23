@@ -1,5 +1,5 @@
 RJDAP - Reliable Job Dispatch & Aggregation Protocol
-CSE361 Computer Networks, Fall 2026 - Project 2 (RJDAP) - Phase 2 (Feature Completion & Tests)
+CSE361 Computer Networks, Fall 2026 - Project 2 (RJDAP) - Phase 3 (Final Report & Presentation)
 =============================================================================
 
 
@@ -24,7 +24,7 @@ REQUIREMENTS
     - Optional, Linux only (netem scenarios): tc (iproute2), tcpdump, sudo.
     - Optional, Windows pcaps: Wireshark (dumpcap) with Npcap loopback support.
 
-QUICK START - BASELINE (LAN) SCENARIO (tested on Linux; Windows/macOS untested)
+QUICK START - BASELINE (LAN) SCENARIO (tested on Linux and Windows 11; macOS untested)
     From the repository root:
 
         python3 scripts/run_baseline.py              (Windows: py -3 scripts\run_baseline.py)
@@ -85,12 +85,13 @@ RESULTS, METRICS AND PLOTS (R5)
         python3 analysis/make_plots.py results_proxy docs/report/figures/proxy
 
     results/ (netem, Linux) is the main data set: 46 runs, every run PASS.
-    results_proxy/ (lossy_proxy, Windows) repeats all 7 scenarios with the
-    server fix below as a cross-check: 35 runs, every run PASS. Medians agree
-    closely for the loss and delay scenarios; baseline completion time depends
-    on the machine (about 4.2 s on the WSL2 laptop, about 1.3 s on Windows).
+    results_proxy/ (lossy_proxy, Windows) repeats 7 of the 9 scenarios (not frag
+    and frag_loss10) with the server fix below as a cross-check: 35 runs, every
+    run PASS. The delayed_ack medians agree closely (41.6 s and 41.1 s); the
+    other times depend on the machine (baseline about 4.2 s on the WSL2 laptop,
+    about 1.3 s on Windows).
 
-    summary.csv has min / median / max over the 5 runs for the 4 metrics in the
+    summary.csv has min / median / max over the runs of each scenario for the 4 metrics in the
     brief (total_completion_time_ms, reassigned_task_count,
     duplicate_results_dropped, worker_idle_time_ms) plus retransmissions,
     heartbeats and packet/byte counts. acceptance.csv marks every run PASS/FAIL
@@ -102,7 +103,7 @@ RESULTS, METRICS AND PLOTS (R5)
         server.csv, worker1-4.csv    per-packet logs (format below)
         *_stdout.log                 console output of every process
         capture.pcap                 runs 1 and 2 of every scenario
-        run_info.txt                 seed, impairment, OS, Python version
+        run_info.txt                 seed, impairment, OS, Python version (results_proxy/ only)
 
 NETEM COMMANDS (Linux; <IF> = lo for loopback)
     Apply:   sudo tc qdisc add dev <IF> root netem loss 10%
@@ -139,15 +140,20 @@ LAYOUT
 LOG FORMAT (CSV, one line per packet event)
     ts_us,node,role,event(send|recv|drop|timeout|reassign|dup),msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run
 
-PHASE 2 STATUS
+STATUS
     Done: worker HEARTBEAT + dead-worker detection, adaptive RTO on server and
     worker, fragmented TASK_DISPATCH, result retransmission with cached results,
-    rejoin after silence, all 7 scenarios run 5 times each with logs, CSVs and
+    rejoin after silence, all 9 scenarios run at least 5 times each with logs, CSVs and
     pcaps, metrics + acceptance table + plots, Mini-RFC sections 4-9.
     Fixed during the Phase 2 runs: a late result for a task that had already been
     reassigned left the new worker marked busy forever, which could stall a run
     under heavy loss (src/server.py now frees every worker holding a finished task).
-    The netem runs in results/ were made before this fix and did not hit it; the
-    proxy runs in results_proxy/ were made after it.
+    The frag and frag_loss10 runs and all runs in results_proxy/ were made after
+    this fix. The other 36 runs in results/ were made before it, and some hit it:
+    in 3 of the 5 loss10 runs and 3 of the 5 loss15 runs one worker got no tasks
+    for the last 10 to 23 s, so their completion and idle times are too high.
+    Every task was still completed and counted once.
+    In the crash runs in results/ worker 1 was killed at about 30% of the tasks;
+    the script now waits for 50%.
     Limitations: the proxy runs show the protocol's behaviour, not kernel-level
     timing; see Mini-RFC section 8.
