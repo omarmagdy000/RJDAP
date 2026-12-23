@@ -18,6 +18,10 @@ Authors: Omar Magdy Abd El Monem Mohamed (R1), Mariam Tarek Mohamed (R2),
 
 **Exactly-Once Model.** CRUX combines **at-least-once delivery** (bounded retransmissions with backoff) with **idempotent receiving** (the Command Hub records completed `Task_ID`s in `done`, ignores repeats, and **re-ACKs** them so the sender stops).
 
+**Why a New Protocol.** UDP alone loses tasks and gives no way to tell a repeated result from a new one. TCP is reliable, but it delivers one ordered byte stream, so a lost segment delays later data on that connection, and it cannot move a task from a crashed worker to another one. CRUX tasks are small and independent, so each task is acknowledged, timed and reassigned on its own.
+
+**Assumptions & Constraints.** At most 512 B of payload per datagram and 15 fragments per task; at least one worker stays alive; the Hub does not crash; nodes trust each other. Loss was tested up to 15% and delay up to 150 ms.
+
 **Scope & Language.** Covers registration, heartbeats, dispatch, result return, ACK, timeout reassignment, deduplication, CRC-16 integrity, and fragmentation (> 512 B). Out of scope: encryption, authentication, Internet congestion control. Key words **MUST**, **MUST NOT**, **SHOULD**, and **MAY** follow RFC 2119.
 
 ---
@@ -145,6 +149,9 @@ stateDiagram-v2
 3. **Dispatch & Reassignment:** Hub pops `pending` for `ALIVE` idle workers (`attempt += 1`, saturated at `255` so tasks are never dropped; `reassigned_task_count++` when `attempt > 1`). On task deadline expiry, Hub logs `reassign`, sets `avoid = old_worker_id` (that worker is passed over for this task while > 1 worker is alive), and re-queues `Task_ID` to `pending` (`FLAG_RETX` set when `attempt > 1`).
 4. **Result Caching, Backoff & Deduplication:** Workers cache results by `Task_ID` and never recompute on duplicate dispatches. Unacked `TASK_RESULT`s retransmit with `FLAG_RETX` and `rto = min(RTO_MAX, rto * 2)` up to `MAX_RESULT_RETRIES = 5` (`config.RTO_MAX_MS = 2000 ms` / `2.0 s`). At the Hub, the first valid result transitions `Task_ID` to `DONE`; any later result increments `duplicate_results_dropped`, logs `dup`, is not recounted, and is re-ACKed.
 5. **Fragmentation & Reassembly:** Payloads > 512 B are split into ≤ 15 fragments (`FLAG_FRAG`, `FLAG_LAST` on last). `Reassembler` buffers out-of-order fragments by `(task_id, attempt)`, discards stale attempts, and expires incomplete buffers after `FRAGMENT_TIMEOUT = 2.0 s`.
+6. **Shutdown:** CRUX has no shutdown message. When the last task is `DONE`, the Hub sends its `ACK_RESULT`, prints the summary, closes its log and socket, and exits (it also stops after `--max-runtime`, default `300 s`). A worker stops when it has no unacked results and has received nothing for `--max-idle` seconds (default `10 s`; the test scripts use `3` to `5 s`). If the final `ACK_RESULT` is lost, the worker gets no reply to its 5 resends, gives up on that result, and then stops the same way; the Hub has already counted the task.
+
+**Example sequence:** `WORKER_JOIN` → `JOIN_ACK` → `TASK_DISPATCH` → `TASK_RESULT` (lost) → RTO expires → `TASK_RESULT` (`FLAG_RETX`) → `ACK_RESULT` → next `TASK_DISPATCH` → ... → last `ACK_RESULT` → Hub exits → worker idle timeout.
 
 ---
 
@@ -169,7 +176,19 @@ Both server (`src/server.py`) and workers (`src/worker.py`) share bounds from `s
 ## 6. Experimental Evaluation Plan
 
 - **Testbed:** Linux loopback (`lo`), Hub on `127.0.0.1:9000`, `4` workers, `1,000` tasks, deterministic seeds `[42, 43, 44, 45, 46]` (`5` runs/scenario). `scripts/run_experiments.sh` invokes `run_experiment.sh`; `scripts/netem_apply.sh` + `netem_clear.sh` (`trap ... EXIT`) ensure qdisc cleanup. `tcpdump` captures ≥ 2 `.pcap`s/scenario.
-- **Scenarios:** `baseline` (no impairment), `crash` (`kill -9` Worker 1 mid-run), `loss10` (`tc qdisc add dev lo root netem loss 10%`), `delayed_ack` (`prio` + `u32 sport 9000` + `netem delay 150ms`), `frag` and `frag_loss10` (each task padded to `1,229` bytes and sent as `3` fragments, without and with `10%` loss), plus loss sweep `loss2`, `loss5`, `loss15`.
+- **Scenarios:** `baseline` (no impairment), `crash` (`kill -9` Worker 1 mid-run), `loss10` (`tc qdisc add dev lo root netem loss 10%`), `delayed_ack` (`150 ms` on Hub packets only, commands below), `frag` and `frag_loss10` (each task padded to `1,229` bytes and sent as `3` fragments, without and with `10%` loss), plus loss sweep `loss2`, `loss5`, `loss15`.
+- **Exact netem commands** (the other loss scenarios change only the percentage):
+
+```text
+sudo tc qdisc add dev lo root netem loss 10%
+sudo tc qdisc add dev lo root handle 1: prio
+sudo tc qdisc add dev lo parent 1:3 handle 30: netem delay 150ms
+sudo tc filter add dev lo protocol ip parent 1:0 prio 3 u32 match ip sport 9000 0xffff flowid 1:3
+sudo tc qdisc del dev lo root
+```
+
+  Line 1 is `loss10`, lines 2-4 are `delayed_ack`, and line 5 removes the rules after every run.
+- **Other systems (no `tc`):** `python scripts/run_scenarios.py` runs all scenarios except `frag` and `frag_loss10`. For loss and delay it uses `tests/lossy_proxy.py`, a UDP proxy between the workers and the Hub that drops or delays packets with a fixed seed. It was used on Windows 11 (`results_proxy/`).
 - **CSV Schema & Metrics:** `ts_us,node,role,event,msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run`. `analysis/aggregate.py` & `make_plots.py` compute min/median/max of `total_completion_time`, `reassigned_task_count`, `duplicate_results_dropped`, and `worker_idle_time_ms`.
 
 ---
@@ -192,9 +211,13 @@ Excerpt from [`results/loss10_20261223_221150_42_run1/capture.pcap`](../../resul
 
 ---
 
-## 8. Limitations and Differences from Known Protocols
+## 8. Limitations & Future Work
 
-**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 45 runs, workers gave up on a result 11 times—always on a result from the last second of a run that the Hub had already counted before it exited, so nothing was lost).
+**Limitations:** (1) Stop-and-wait per worker (1 task in flight) leaves workers idle during high RTT; (2) Hub `done` set is unbounded in memory (fine for 1,000 tasks); (3) 32-bit ACK bitmap covers only `[task_id-32, task_id-1]`; (4) no Hub crash persistence; (5) CRC-16 detects accidental errors, not malicious spoofing; (6) workers stop retrying after 5 tries, relying on Hub reassignment (across all 45 runs, workers gave up on a result 11 times—always on a result from the last second of a run that the Hub had already counted before it exited, so nothing was lost); (7) the Hub keeps sending tasks to a crashed worker for up to `3 s`; (8) one lost fragment costs the whole task; (9) all runs used one machine and random loss, not real links or burst loss.
+
+**Future Work:** (1) let a worker hold several tasks, so it computes while an ACK is on its way; (2) pause a worker after its first timeout until it is heard from again; (3) resend only the missing fragment; (4) save finished tasks to disk so a restarted Hub can continue; (5) add a message that tells workers the run is finished; (6) test on separate machines with burst loss.
+
+### 8.1 Differences from Known Protocols
 
 | Dimension | TCP (RFC 9293 / 6298) | TFTP (RFC 1350) | QUIC (RFC 9000) | **CRUX v1** |
 |---|---|---|---|---|
