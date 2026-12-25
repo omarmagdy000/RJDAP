@@ -93,6 +93,13 @@ RESULTS, METRICS AND PLOTS (R5)
     about 0.8 s in results/ and 1.3 s in results_proxy/, delayed_ack about 38.2 s
     and 41.1 s.
 
+    results_r4/ (netem, Linux) repeats all 45 runs with the same code on a second,
+    slower laptop (Jenny, 25 December 2026). Every run completed 1000/1000 tasks and
+    no task was counted twice. 43 runs PASS. Baseline runs 1 and 5 are marked FAIL:
+    the laptop paused for about 0.2 s, timers fired, and 3 tasks were reassigned in
+    each. Medians: baseline 4.5 s, loss15 25.2 s, delayed_ack 43.7 s.
+    Tables:  python3 analysis/aggregate.py results_r4
+
     summary.csv has min / median / max over the runs of each scenario for the 4 metrics in the
     brief (total_completion_time_ms, reassigned_task_count,
     duplicate_results_dropped, worker_idle_time_ms) plus retransmissions,
@@ -142,6 +149,7 @@ LAYOUT
     analysis/  aggregate.py, make_plots.py, pcap_excerpt.py, fake_data.py
     docs/      proposal/, rfc/ (Mini-RFC), diagrams/, pcap_excerpts/, report/figures/
     results/   run output (logs, CSV, pcap)
+    results_r4/  repeat of all runs on a second laptop
 
 LOG FORMAT (CSV, one line per packet event)
     ts_us,node,role,event(send|recv|drop|timeout|reassign|dup),msg_type,task_id,worker_id,attempt,bytes,seed,scenario,run
