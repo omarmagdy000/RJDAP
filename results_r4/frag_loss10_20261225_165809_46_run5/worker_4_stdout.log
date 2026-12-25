@@ -1,0 +1,7 @@
+[worker4] talking to ('127.0.0.1', 9000), log: results/frag_loss10_20261225_165809_46_run5/worker4.csv
+[worker4] no answer yet (JOIN try 1/20)
+[worker4] no answer yet (JOIN try 2/20)
+[worker4] joined (heartbeat 1000 ms, base RTO 200 ms)
+[worker4] idle for 3.0s, stopping
+[worker4] tasks done: 256, compute time: 3026 ms, idle time: 33997 ms
+[worker4] retransmits: 34, gave up: 0, cache hits: 0, heartbeats: 40, rejoins: 1

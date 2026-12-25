@@ -1,0 +1,5 @@
+[worker1] talking to ('127.0.0.1', 9000), log: results/loss10_20261225_164239_43_run2/worker1.csv
+[worker1] joined (heartbeat 1000 ms, base RTO 200 ms)
+[worker1] idle for 3.0s, stopping
+[worker1] tasks done: 264, compute time: 3444 ms, idle time: 14311 ms
+[worker1] retransmits: 36, gave up: 0, cache hits: 0, heartbeats: 21, rejoins: 1
