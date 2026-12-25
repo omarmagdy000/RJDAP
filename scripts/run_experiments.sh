@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Run all Milestone 2 scenarios (5 seeds each) plus extra loss levels for plots
 SEEDS=(42 43 44 45 46)
-CORE_SCARIOS=("baseline" "loss10" "delayed_ack" "crash")
-SWEEP_SCARIOS=("loss2" "loss5" "loss15")
+CORE_SCENARIOS=("baseline" "loss10" "delayed_ack" "crash")
+SWEEP_SCENARIOS=("loss2" "loss5" "loss15")
 
 mkdir -p results
 
@@ -18,7 +18,7 @@ mkdir -p results
 } > results/environment_info.txt
 
 echo "Running core scenarios (5 runs each, seeds 42-46)..."
-for SCENARIO in "${CORE_SCARIOS[@]}"; do
+for SCENARIO in "${CORE_SCENARIOS[@]}"; do
   for i in "${!SEEDS[@]}"; do
     RUN_NUM=$((i + 1))
     SEED="${SEEDS[$i]}"
@@ -28,7 +28,7 @@ for SCENARIO in "${CORE_SCARIOS[@]}"; do
 done
 
 echo "Running extra loss levels for R5 plots (5 runs each, seeds 42-46)..."
-for SCENARIO in "${SWEEP_SCARIOS[@]}"; do
+for SCENARIO in "${SWEEP_SCENARIOS[@]}"; do
   for i in "${!SEEDS[@]}"; do
     RUN_NUM=$((i + 1))
     SEED="${SEEDS[$i]}"
