@@ -14,7 +14,7 @@ PORT = 9000
 WORKERS = 4
 
 
-def run_once(seed, run_no, tasks, pcap):
+def run_once(seed, run_no, tasks, pcap):  # Does one full run with the hub and 4 workers and returns its results.
     stamp = time.strftime("%Y%m%d_%H%M%S")
     out = os.path.join(ROOT, "results", f"baseline_{stamp}_{seed}_run{run_no}")
     os.makedirs(out, exist_ok=True)
@@ -72,7 +72,7 @@ def run_once(seed, run_no, tasks, pcap):
     }
 
 
-def main():
+def main():  # Does all the runs, saves a summary and prints PASS or FAIL.
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--runs", type=int, default=1, help="number of runs (seeds 42, 43, ...)")
     ap.add_argument("--seed", type=int, default=42, help="first seed")

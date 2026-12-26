@@ -18,12 +18,12 @@ RTO_MAX = getattr(config, "RTO_MAX_MS", 2000) / 1000
 FRAGMENT_TIMEOUT = 2.0
 
 
-class Reassembler:
-    def __init__(self, timeout=FRAGMENT_TIMEOUT):
+class Reassembler:  # Joins the fragments of a big task back together.
+    def __init__(self, timeout=FRAGMENT_TIMEOUT):  # Sets the timeout and an empty place for unfinished tasks.
         self.timeout = timeout
         self.partial = {}
 
-    def add(self, header, payload, now):
+    def add(self, header, payload, now):  # Saves one fragment and returns the full task when all fragments are here.
         if header.frag_count == 1:
             return payload
         for key in list(self.partial):
@@ -43,17 +43,17 @@ class Reassembler:
         del self.partial[key]
         return b"".join(entry["parts"][i] for i in range(entry["count"]))
 
-    def expire(self, now):
+    def expire(self, now):  # Deletes unfinished tasks that are older than the timeout.
         for key in [k for k, e in self.partial.items()
                     if now - e["started"] > self.timeout]:
             del self.partial[key]
 
 
-class Pending:
+class Pending:  # Remembers one sent result that is waiting for its ACK.
     __slots__ = ("task_id", "attempt", "found", "nonce", "compute_us",
                  "retries", "rto", "sent_at", "deadline")
 
-    def __init__(self, task_id, attempt, found, nonce, compute_us, rto, now):
+    def __init__(self, task_id, attempt, found, nonce, compute_us, rto, now):  # Saves the answer and sets the time of the first resend.
         self.task_id = task_id
         self.attempt = attempt
         self.found = found
@@ -65,8 +65,8 @@ class Pending:
         self.deadline = now + rto
 
 
-class Worker:
-    def __init__(self, args):
+class Worker:  # The whole worker: joins the hub, solves tasks and sends results.
+    def __init__(self, args):  # Opens the socket and the log, and prepares the settings, memories and counters.
         host, port = args.server.rsplit(":", 1)
         self.server = (host, int(port))
         self.id = args.id
@@ -97,12 +97,12 @@ class Worker:
         self.rejoins = 0
         self.last_rejoin = 0.0
 
-    def send(self, msg_type, task_id=0, attempt=0, payload=b"", flags=0):
+    def send(self, msg_type, task_id=0, attempt=0, payload=b"", flags=0):  # Builds one packet, sends it to the hub and logs it.
         data = P.pack(msg_type, self.id, task_id, attempt, payload, flags)
         self.sock.sendto(data, self.server)
         self.log.event("send", msg_type, task_id, self.id, attempt, len(data))
 
-    def receive(self):
+    def receive(self):  # Waits up to 50 ms for a packet, checks it and returns it, or None.
         try:
             data, _addr = self.sock.recvfrom(P.MAX_DATAGRAM)
         except socket.timeout:
@@ -119,7 +119,7 @@ class Worker:
                        header.worker_id, header.attempt, len(data))
         return header, payload
 
-    def join(self, tries):
+    def join(self, tries):  # Sends WORKER_JOIN every 0.5 s until the hub answers or the tries run out.
         for n in range(1, tries + 1):
             self.send(P.WORKER_JOIN)
             deadline = time.monotonic() + JOIN_INTERVAL
@@ -137,7 +137,7 @@ class Worker:
             print(f"[worker{self.id}] no answer yet (JOIN try {n}/{tries})")
         return False
 
-    def apply_join_ack(self, payload):
+    def apply_join_ack(self, payload):  # Uses the heartbeat interval and starting timeout sent by the hub.
         try:
             info = P.decode_join_ack(payload)
         except P.ProtocolError:
@@ -148,7 +148,7 @@ class Worker:
             self.base_rto = info.base_rto_ms / 1000
             self.rto = self.base_rto
 
-    def rejoin_tick(self, now, last_activity):
+    def rejoin_tick(self, now, last_activity):  # Joins again after 2 s of silence if no result is waiting for an ACK.
         if self.unacked or now - last_activity < REJOIN_AFTER:
             return
         if now - self.last_rejoin < REJOIN_AFTER:
@@ -157,7 +157,7 @@ class Worker:
         self.last_rejoin = now
         self.rejoins += 1
 
-    def heartbeat_tick(self, now):
+    def heartbeat_tick(self, now):  # Sends a heartbeat when it is time, with the state idle or busy.
         if now < self.next_heartbeat:
             return
         state = P.STATE_BUSY if self.unacked else P.STATE_IDLE
@@ -166,7 +166,7 @@ class Worker:
         self.next_heartbeat = now + self.heartbeat_s
         self.heartbeats += 1
 
-    def update_rto(self, sample):
+    def update_rto(self, sample):  # Calculates the new resend timeout from a measured round-trip time.
         if self.srtt is None:
             self.srtt = sample
             self.rttvar = sample / 2
@@ -175,7 +175,7 @@ class Worker:
             self.srtt = 0.875 * self.srtt + 0.125 * sample
         self.rto = min(RTO_MAX, max(self.base_rto, self.srtt + 4 * self.rttvar))
 
-    def start_result(self, task_id, attempt, found, nonce, compute_us):
+    def start_result(self, task_id, attempt, found, nonce, compute_us):  # Sends a result for the first time and starts waiting for its ACK.
         now = time.monotonic()
         self.unacked[task_id] = Pending(task_id, attempt, found, nonce,
                                         compute_us, self.rto, now)
@@ -183,7 +183,7 @@ class Worker:
                   P.encode_result(found, nonce, compute_us))
         self.last_free = now
 
-    def handle_dispatch(self, header, payload, now):
+    def handle_dispatch(self, header, payload, now):  # Handles a task: ignores it if confirmed, uses the saved answer, or computes it.
         full = self.reassembler.add(header, payload, now)
         if full is None:
             return
@@ -218,7 +218,7 @@ class Worker:
         self.start_result(header.task_id, header.attempt, found, nonce,
                           compute_us)
 
-    def handle_ack(self, header, payload, now):
+    def handle_ack(self, header, payload, now):  # Marks the tasks confirmed by an ACK as finished and measures the round trip.
         try:
             confirmed = P.decode_ack(header.task_id, payload)
         except P.ProtocolError:
@@ -231,7 +231,7 @@ class Worker:
                     and entry.retries == 0):
                 self.update_rto(now - entry.sent_at)
 
-    def retransmit_tick(self, now):
+    def retransmit_tick(self, now):  # Resends results whose wait is over, and gives up after 5 resends.
         for task_id, entry in list(self.unacked.items()):
             if now < entry.deadline:
                 continue
@@ -251,7 +251,7 @@ class Worker:
                                       entry.compute_us),
                       flags=P.FLAG_RETX)
 
-    def run(self, max_idle):
+    def run(self, max_idle):  # Main loop: receives packets, handles them and checks all the timers.
         self.last_free = time.monotonic()
         last_activity = time.monotonic()
         while True:
@@ -276,16 +276,16 @@ class Worker:
                 print(f"[worker{self.id}] idle for {max_idle}s, stopping")
                 return
 
-    def close(self):
+    def close(self):  # Closes the log file and the socket.
         self.log.close()
         self.sock.close()
 
 
-def handle_stop(signum, frame):
+def handle_stop(signum, frame):  # Stops the program cleanly when it gets a stop signal.
     raise SystemExit(0)
 
 
-def self_check():
+def self_check():  # Tests packing, fragments and one task without a network (--check).
     print(f"protocol.py: {P.PROTOCOL_NAME} v{P.VERSION}, "
           f"header {P.HEADER_SIZE} bytes, max payload {P.MAX_PAYLOAD}")
     for code, name in sorted(P.MSG_NAMES.items()):
@@ -318,7 +318,7 @@ def self_check():
     return 0 if ok and frag_ok else 1
 
 
-def main():
+def main():  # Reads the options, starts the worker and prints a summary at the end.
     p = argparse.ArgumentParser(description="RJDAP worker (R3)")
     p.add_argument("--id", type=int, help="worker id, e.g. 1")
     p.add_argument("--server", default="127.0.0.1:9000")

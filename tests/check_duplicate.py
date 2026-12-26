@@ -21,7 +21,7 @@ while P.TASK_DISPATCH not in got:
 tid = got[P.TASK_DISPATCH].task_id
 res = P.pack(P.TASK_RESULT, 7, tid, 1, P.encode_result(True, 123, 1000))
 acks, extra = 0, []
-def drain():
+def drain():  # Reads all waiting packets, counts the ACKs and saves new task numbers.
     global acks
     while True:
         try:

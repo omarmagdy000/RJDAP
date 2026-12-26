@@ -6,7 +6,7 @@ import socket
 import time
 
 
-def main():
+def main():  # Runs a pretend bad network between the workers and the hub.
     p = argparse.ArgumentParser(description="UDP impairment proxy for RJDAP tests")
     p.add_argument("--listen-port", type=int, default=9001)
     p.add_argument("--server", default="127.0.0.1:9000")
@@ -40,13 +40,13 @@ def main():
     counter = [0]
     stats = {"up": 0, "down": 0, "dropped": 0, "duplicated": 0}
 
-    def schedule(send, data, delay_ms):
+    def schedule(send, data, delay_ms):  # Puts a packet in the queue to be sent after its delay.
         jitter = rng.uniform(-args.jitter, args.jitter) if args.jitter else 0.0
         due = time.monotonic() + max(0.0, delay_ms + jitter) / 1000.0
         heapq.heappush(queue, (due, counter[0], send, data))
         counter[0] += 1
 
-    def forward(send, data, delay_ms, direction):
+    def forward(send, data, delay_ms, direction):  # Drops, copies or passes on one packet by chance.
         stats[direction] += 1
         if rng.random() < args.loss:
             stats["dropped"] += 1

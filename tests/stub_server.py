@@ -15,7 +15,7 @@ HEARTBEAT_MS = 1000
 BASE_RTO_MS = 200
 
 
-def main():
+def main():  # Runs a simple pretend hub: gives tasks, checks the results and sends ACKs.
     p = argparse.ArgumentParser(description="RJDAP stub server")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=9000)
@@ -43,10 +43,10 @@ def main():
     started = None
     last_packet = time.monotonic()
 
-    def send(msg_type, addr, worker_id, task_id=0, attempt=0, payload=b""):
+    def send(msg_type, addr, worker_id, task_id=0, attempt=0, payload=b""):  # Builds one packet and sends it to a worker.
         sock.sendto(P.pack(msg_type, worker_id, task_id, attempt, payload), addr)
 
-    def give_task(worker_id, addr):
+    def give_task(worker_id, addr):  # Sends the next task to a worker, as shuffled fragments if it is big.
         if not pending:
             return
         task_id = pending.popleft()
